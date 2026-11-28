@@ -70,7 +70,7 @@ def version_info(version, fallback_date=None):
     release_date = (datetime.datetime.strptime(date, "%Y%m%d").date().isoformat()
                     if date else fallback_date)
     if not release_date:
-        raise ValueError(f"Release date is missing for {version}")
+        raise ValueError(f"Release date is missing for {version}; supply --release-json with publishedAt")
     datetime.date.fromisoformat(release_date)
     return {"latest_version": version, "version": version,
             "releaseDate": release_date, "patch": int(fields.get("patch") or 0)}
@@ -94,7 +94,7 @@ def release_order(metadata):
     return numbers + (0,) * (4 - len(numbers)) + (patch,)
 
 
-def artifact_downloads(directory, repository, tag):
+def artifact_downloads(directory, repository, tag, published_date=None):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise ValueError("Invalid GitHub repository")
     if not re.fullmatch(r"(?:android-|ios-)?v[0-9]+(?:\.[0-9]+){1,3}(?:-[0-9]+)*", tag):
@@ -110,7 +110,7 @@ def artifact_downloads(directory, repository, tag):
             match = re.fullmatch(rf"crossdesk-{prefix}-v([0-9][0-9.\-]*)\.{extension}", path.name)
             if not match:
                 continue
-            metadata = version_info(match[1])
+            metadata = version_info(match[1], published_date)
             if key in downloads:
                 previous = downloads[key]
                 if (key != "android-arm64" or previous["version"] != metadata["version"]
@@ -213,7 +213,7 @@ def main():
         published_date = None
     current_text = args.current.read_text() if args.current else '{"downloads": {}}'
     current = json.loads(current_text)
-    downloads = artifact_downloads(args.artifacts, args.repository, tag)
+    downloads = artifact_downloads(args.artifacts, args.repository, tag, published_date)
     result = merge_release(current, tag, name, notes, downloads, published_date)
     if result == current:
         args.output.write_text(current_text)

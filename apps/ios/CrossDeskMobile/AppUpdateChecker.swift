@@ -1,11 +1,51 @@
 import Foundation
 import Combine
-private final class NoReleaseRedirects: NSObject, URLSessionTaskDelegate {
+
+// One task per session. URLSession's default serial delegate queue owns the buffer.
+final class ReleaseResponseDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let maximumBytes = 8 * 1024 * 1024
+    private let completion: (Data?) -> Void
+    private var body: Data?
+
+    init(completion: @escaping (Data?) -> Void) {
+        self.completion = completion
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              response.expectedContentLength <= Int64(maximumBytes) else {
+            body = nil
+            completionHandler(.cancel)
+            return
+        }
+        body = Data()
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard let count = body?.count else { return }
+        guard data.count <= maximumBytes - count else {
+            body = nil
+            dataTask.cancel()
+            return
+        }
+        body?.append(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let result = error == nil ? body : nil
+        body = nil
+        session.finishTasksAndInvalidate()
+        DispatchQueue.main.async { self.completion(result) }
     }
 }
 
@@ -100,17 +140,13 @@ final class AppUpdateChecker: ObservableObject {
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
         configuration.timeoutIntervalForResource = 15
-        let session = URLSession(configuration: configuration, delegate: NoReleaseRedirects(), delegateQueue: nil)
+        let session = URLSession(configuration: configuration, delegate: ReleaseResponseDelegate(completion: completion),
+                                 delegateQueue: nil)
         let url = URL(string: "https://api.github.com/repos/vshia98/crossdesk/releases?per_page=100")!
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("CrossDesk-Update-Check", forHTTPHeaderField: "User-Agent")
-        let task = session.dataTask(with: request) { data, response, error in
-            let valid = error == nil && (response as? HTTPURLResponse)?.statusCode == 200 &&
-                (data?.count ?? 0) <= 8 * 1024 * 1024
-            session.finishTasksAndInvalidate()
-            DispatchQueue.main.async { completion(valid ? data : nil) }
-        }
+        let task = session.dataTask(with: request)
         task.resume()
         return { task.cancel(); session.invalidateAndCancel() }
     }

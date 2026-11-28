@@ -69,17 +69,10 @@ class MobileSession {
   void Command(std::string text) { Queue([this, text = std::move(text)] { Execute(json::parse(text)); }); }
   void CheckRelease(std::string releases, std::string installed, bool local, uint32_t request) {
     Queue([this, releases = std::move(releases), installed = std::move(installed), local, request] {
-      const auto release = github_release::Select(releases, local ? "harmony-arm64" : "desktop");
-      const bool valid = release.has_value() && (!local || IsValidAppVersion(installed));
-      std::string update, page;
-      if (valid) {
-        VersionInfo version;
-        version.version = release->version;
-        update = AvailableAppUpdate(installed, version).value_or("");
-        if (!update.empty()) page = release->page_url;
-      }
-      Event({{"type", "version"}, {"request", request}, {"ok", valid},
-             {"latest", update}, {"page", page}});
+      const auto update = github_release::Check(releases, installed, local ? "harmony-arm64" : "desktop",
+                                                /*allow_unknown_installed=*/!local);
+      Event({{"type", "version"}, {"request", request}, {"ok", update.has_value()},
+             {"latest", update ? update->version : ""}, {"page", update ? update->page_url : ""}});
     });
   }
   std::string Poll() {

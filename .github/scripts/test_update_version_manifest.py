@@ -149,6 +149,26 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(result["tagName"], "v1.6.1-20261002")
         self.assertNotIn("platforms", result)
 
+    def test_release_publication_date_fills_only_missing_artifact_dates(self):
+        for name in ("crossdesk-win-x64-v1.2.3.exe", "crossdesk-android-arm64-v1.2.3-1.apk",
+                     "crossdesk-ios-arm64-unsigned-v1.2.3-20261002.zip"):
+            (self.artifacts / name).write_bytes(b"release fixture")
+        release = self.root / "release.json"
+        release.write_text(json.dumps({"tagName": "v1.2.3", "publishedAt": "2026-10-08T18:15:22Z"}))
+        output = self.root / "version.json"
+        subprocess.run([sys.executable, manifest.__file__, "--output", output, "--artifacts", self.artifacts,
+                        "--release-json", release], check=True, capture_output=True)
+        result = json.loads(output.read_text())
+        self.assertEqual(result["releaseDate"], "2026-10-08")
+        downloads = result["downloads"]
+        self.assertEqual(downloads["windows-x64"]["releaseDate"], "2026-10-08")
+        self.assertEqual(downloads["android-arm64"]["releaseDate"], "2026-10-08")
+        self.assertEqual(downloads["ios-arm64"]["releaseDate"], "2026-10-02")
+
+    def test_undated_artifact_requires_publication_date(self):
+        with self.assertRaisesRegex(ValueError, "Release date is missing"):
+            self.files("crossdesk-win-x64-v1.2.3.exe")
+
 
 if __name__ == "__main__":
     unittest.main()

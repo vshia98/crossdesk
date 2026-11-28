@@ -18,6 +18,32 @@ import Foundation
 func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     if !condition() { fatalError(message) }
 }
+
+@MainActor
+func checkResponse(status: Int = 200, length: Int? = nil, chunks: [Data] = [],
+                   error: Error? = nil, disposition: URLSession.ResponseDisposition = .allow,
+                   expected: Data?) async {
+    let session = URLSession(configuration: .ephemeral)
+    let url = URL(string: "https://example.invalid/releases")!
+    let task = session.dataTask(with: url) // Suspended throughout; no network request.
+    defer { task.cancel() }
+    let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                                   headerFields: length.map { ["Content-Length": String($0)] } ?? [:])!
+    let actual: Data? = await withCheckedContinuation { continuation in
+        let delegate = ReleaseResponseDelegate { result in
+            expect(Thread.isMainThread, "Release response delivered on main thread")
+            continuation.resume(returning: result)
+        }
+        delegate.urlSession(session, dataTask: task, didReceive: response) { decision in
+            expect(decision == disposition, "Reject invalid or oversized headers immediately")
+        }
+        for chunk in chunks {
+            delegate.urlSession(session, dataTask: task, didReceive: chunk)
+        }
+        delegate.urlSession(session, task: task, didCompleteWithError: error)
+    }
+    expect(actual == expected, "Return only complete release data within the size limit")
+}
 @MainActor
 final class Fixture {
     var replies: [(Data?) -> Void] = []
@@ -39,7 +65,15 @@ final class Fixture {
 }
 @main
 enum Tests {
-    @MainActor static func main() {
+    @MainActor static func main() async {
+        let limit = 8 * 1024 * 1024
+        let full = Data(repeating: 0, count: limit)
+        await checkResponse(length: limit + 1, disposition: .cancel, expected: nil)
+        await checkResponse(status: 404, disposition: .cancel, expected: nil)
+        await checkResponse(chunks: [Data([1]), Data([2])], expected: Data([1, 2]))
+        await checkResponse(length: limit, chunks: [full], expected: full)
+        await checkResponse(chunks: [full, Data([1]), Data([2])], expected: nil)
+        await checkResponse(chunks: [Data([1])], error: URLError(.cancelled), expected: nil)
         expect(AppUpdateChecker.installedVersion(marketing: "1.7.6", tag: "v1.7.6-2-20261128") == "1.7.6-2-20261128", "Keep the installed release patch")
         expect(AppUpdateChecker.installedVersion(marketing: "1.7.6", tag: "ios-v2.0.0") == "1.7.6", "Use local marketing version for unrelated tags")
         let f = Fixture()

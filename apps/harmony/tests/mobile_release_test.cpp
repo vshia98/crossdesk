@@ -4,6 +4,8 @@
 
 #include "github_release.h"
 
+#include <nlohmann/json.hpp>
+
 #include <cassert>
 #include <string>
 
@@ -22,6 +24,17 @@ int main() {
   auto releases = json::array({desktop});
   assert(!Select(releases.dump(), "harmony-arm64"));
   assert(Select(releases.dump(), "desktop")->tag == "v3.0.0");
+  for (const auto& feed : {std::string("[]"), releases.dump()}) {
+    auto current = Check(feed, "0.3.1", "harmony-arm64");
+    assert(current && current->version.empty() && current->page_url.empty());
+  }
+  assert(!Check("{", "0.3.1", "harmony-arm64"));
+  assert(!Check("{}", "0.3.1", "harmony-arm64"));
+  assert(!Check(releases.dump(), "", "harmony-arm64"));
+  for (const auto* legacy : {"", "unknown"}) {
+    auto remote = Check(releases.dump(), legacy, "desktop", true);
+    assert(remote && remote->version == "3.0.0" && remote->page_url == desktop["html_url"]);
+  }
 
   auto combined = ReleaseFixture("v3.0.1", "crossdesk-harmony-arm64-v0.3.0.hap");
   auto mobile = ReleaseFixture("harmony-v0.4.0-20261128", "entry-default-signed.hap");

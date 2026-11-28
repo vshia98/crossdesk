@@ -18,6 +18,7 @@ std::optional<Release> Select(std::string_view data, std::string_view platform);
 
 struct Update { std::string version, page_url; };
 // Enabled checks distinguish a valid empty feed from malformed or unavailable metadata.
+// A remote desktop may omit its version; local checks always require a valid one.
 std::optional<Update> Check(std::string_view data, const std::string& installed,
-                            std::string_view platform);
+                            std::string_view platform, bool allow_unknown_installed = false);
 }  // namespace crossdesk::github_release

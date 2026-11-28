@@ -484,9 +484,11 @@ std::optional<Release> Select(std::string_view data, std::string_view platform) 
 // An empty result object means no newer eligible build. Invalid metadata is a check failure.
 
 std::optional<Update> Check(std::string_view data, const std::string& installed,
-                                   std::string_view platform) {
+                            std::string_view platform, bool allow_unknown_installed) {
   const auto list = nlohmann::json::parse(data, nullptr, false);
-  if (!list.is_array() || !IsValidAppVersion(installed)) return std::nullopt;
+  if (!list.is_array() || (!allow_unknown_installed && !IsValidAppVersion(installed))) {
+    return std::nullopt;
+  }
   const auto latest = SelectFromList(list, platform);
   if (latest) {
     VersionInfo info;

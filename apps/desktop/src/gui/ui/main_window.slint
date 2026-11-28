@@ -154,7 +154,6 @@ export global UiStrings {
     in-out property <string> release-date-label: "Release Date: ";
 }
 
-// Keep sponsor labels, order, and sizing consistent across dialogs.
 component SponsorshipSection inherits VerticalLayout {
     in property <bool> show-title: true;
     callback open-afdian;
@@ -3488,7 +3487,7 @@ export component MainWindow inherits Window {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: min(480px, parent.width - 40px);
-            height: min(416px, parent.height - 32px);
+            height: min(320px, parent.height - 32px);
             title: UiStrings.release-notes;
             header-status: "CrossDesk " + root.current-version;
             close-label: MessageStrings.close;
@@ -3529,15 +3528,6 @@ export component MainWindow inherits Window {
                             }
                         }
                     }
-                }
-                if SponsorDirectory.special.length > 0: SpecialSponsorStrip {
-                    active: root.window-active;
-                    open-link(url) => { root.open-about-link(url); }
-                }
-                SponsorshipSection {
-                    open-afdian => { root.open-afdian-sponsor(); }
-                    open-kofi => { root.open-kofi-sponsor(); }
-                    open-github => { root.open-github-sponsor(); }
                 }
                 HorizontalLayout {
                     alignment: end;
@@ -3747,7 +3737,7 @@ export component MainWindow inherits Window {
             y: (parent.height - self.height) / 2;
             width: min(480px, parent.width - 40px);
             // Use the same content area for sizing and centering the dialog.
-            height: min(488px, parent.height - 32px);
+            height: min(424px, parent.height - 32px);
             border-radius: UiRadius.surface;
             outline-color: UiSurface.edge;
 
@@ -3840,12 +3830,6 @@ export component MainWindow inherits Window {
                             }
                         }
                     }
-                }
-
-                SponsorshipSection {
-                    open-afdian => { root.open-afdian-sponsor(); }
-                    open-kofi => { root.open-kofi-sponsor(); }
-                    open-github => { root.open-github-sponsor(); }
                 }
 
                 VerticalLayout {

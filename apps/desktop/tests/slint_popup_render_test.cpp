@@ -331,6 +331,41 @@ bool VerifyGalleryPopups(RenderTestPlatform& platform) {
   return Check(!wall->get_gallery_adding(), "Add dialog Cancel must respond immediately");
 }
 
+bool VerifyUpdateDialogsExcludeSponsors(RenderTestPlatform& platform) {
+  for (bool welcome : {false, true}) {
+    auto main = CreateMainWindow();
+    auto& screen = *platform.adapter;
+    const float width = main->get_minimum_window_width();
+    const float height = main->get_minimum_window_height();
+    main->window().set_size(slint::LogicalSize({width, height}));
+    main->set_release_welcome_open(welcome);
+    main->set_update_available(!welcome);
+    main->show();
+    screen.Settle();
+
+    // Compare pixels inside the dialog so background animations are irrelevant.
+    auto dialog_pixels = [&] {
+      return screen.Region(int(width / 2) - 225, int(height / 2) - 154, 450, 308);
+    };
+    const auto original = dialog_pixels();
+    auto& strings = main->global<crossdesk::ui::UiStrings>();
+    strings.set_sponsorship_title("SPONSOR TITLE");
+    strings.set_sponsor_via_afdian("SPONSOR LINK");
+    main->global<crossdesk::ui::SponsorDirectory>().set_special(
+        std::make_shared<slint::VectorModel<crossdesk::ui::Sponsor>>());
+    screen.Settle();
+    if (!Check(dialog_pixels() == original,
+               "Sponsor labels and cards must not appear in either update dialog")) return false;
+
+    // A release-notes change must still be visible in both dialogs.
+    strings.set_release_notes("RELEASE NOTES");
+    screen.Settle();
+    if (!Check(dialog_pixels() != original,
+               "The update dialog must show release notes")) return false;
+  }
+  return true;
+}
+
 bool VerifyUpdateRecovery(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -345,7 +380,7 @@ bool VerifyUpdateRecovery(RenderTestPlatform& platform) {
   main->on_open_manual_download([&] { ++manual_downloads; });
   main->show();
   screen.Settle();
-  const float button_y = height / 2 + std::min(488.f, height - 32) / 2 - 41;
+  const float button_y = height / 2 + std::min(424.f, height - 32) / 2 - 41;
   const float action_x = width / 2 + 161;
   const float manual_x = action_x - 118;
   const auto action_pixels = [&] {
@@ -433,5 +468,6 @@ int main() {
   if (!VerifyServerPanel(*backend)) return 4;
   if (!VerifyAutostartSettings(*backend)) return 5;
   if (!VerifyUpdateRecovery(*backend)) return 6;
+  if (!VerifyUpdateDialogsExcludeSponsors(*backend)) return 7;
   std::cout << "Slint popup rendering and local input passed.\n";
 }
