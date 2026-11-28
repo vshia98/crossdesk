@@ -13,6 +13,7 @@
 namespace crossdesk {
 
 std::optional<VersionInfo> ParseVersionInfo(const nlohmann::json& json);
+inline constexpr char kReleasePage[] = "https://github.com/vshia98/crossdesk/releases";
 std::optional<VersionInfo> CheckUpdate();
 
 }  // namespace crossdesk

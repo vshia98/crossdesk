@@ -1,4 +1,5 @@
 #include "controller_session.h"
+#include "network_endpoint_policy.h"
 #include "controller_diagnostics.h"
 #include <algorithm>
 #include <cmath>
@@ -119,7 +120,12 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     throw std::invalid_argument("device ID must contain 9 digits");
   if (password.size() > 256 || password.find('\0') != std::string::npos)
     throw std::invalid_argument("invalid password length or encoding");
-  if (options.host.empty() || options.host.size() >= 256 || options.port < 1 ||
+  MiniRtcSignalServerAddress address{};
+  if (options.host.size() >= 256 || options.host.find('\0') != std::string::npos ||
+      MiniRtcParseSignalServerAddress(options.host.data(), options.host.size(), &address) != 0 ||
+      !IsAllowedNetworkHost(address.host))
+    throw std::invalid_argument("provide an allowed self-hosted signaling server");
+  if (options.port < 1 ||
       options.port > 65535 || options.log_directory.empty() ||
       options.log_directory.size() >= 256 || options.display < 0 ||
       options.display > 63)

@@ -47,6 +47,9 @@ with tempfile.TemporaryDirectory(prefix='crossdesk-harmony-test-') as temporary:
                       ROOT / 'libs/wire/tests' / (name + '.cpp'), '-o', work / name])
         run([work / name])
     if args.mobile:
+        run([*common, '-I' + str(headers[0]), APP / 'tests/mobile_release_test.cpp',
+             ROOT / 'libs/wire/src/app_version.cpp', '-o', work / 'mobile_release_test'])
+        run([work / 'mobile_release_test'])
         studio = Path(os.environ.get('DEVECO_STUDIO_HOME', '/Applications/DevEco-Studio.app/Contents'))
         for test in ['mobile_models_test.cjs', 'mobile_lifecycle_test.cjs', 'mobile_platform_test.cjs', 'mobile_store_test.cjs']:
             run([studio / 'tools/node/bin/node', APP / 'tests' / test,

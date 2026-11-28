@@ -26,16 +26,21 @@ public class RemoteVersionCheckTest {
         }
     }
 
+    static byte[] feed(String tag, String asset) {
+        String root = "https://github.com/vshia98/crossdesk/releases/";
+        return json("[{\"draft\":false,\"prerelease\":false,\"tag_name\":\"" + tag +
+                "\",\"html_url\":\"" + root + "tag/" + tag + "\",\"assets\":[{\"name\":\"" + asset +
+                "\",\"size\":100,\"state\":\"uploaded\",\"browser_download_url\":\"" + root +
+                "download/" + tag + "/" + asset + "\"}]}]");
+    }
+
     @Test public void sharedNativeComparisonMatchesIosReleaseOrdering() {
-        byte[] release = json("{\"latest_version\":\"v1.5.3-20260928\",\"patch\":2}");
-        for (String version : new String[]{"1.5.2", "v1.5.3-20260928", "1.5.3-1-20260929", "1.5.3-20260928-1"}) {
-            assertTrue(NativeSession.nValidAppVersion(version));
-            assertTrue(version, NativeSession.nHasAppUpdate(version, release));
-        }
-        for (String version : new String[]{"1.5.3-2-20260927", "1.5.3-3-20260928", "1.6.0"})
-            assertFalse(version, NativeSession.nHasAppUpdate(version, release));
-        assertFalse(NativeSession.nHasAppUpdate("1.5.3-20260927", json("{\"version\":\"1.5.3-20261001\"}")));
-        assertTrue(NativeSession.nHasAppUpdate("1.5.3-9", json("{\"version\":\"1.5.3\",\"patch\":\"10\"}")));
+        String version = "v1.5.3-2-20260928";
+        byte[] release = feed(version, "crossdesk-linux-arm64-" + version + ".deb");
+        for (String installed : new String[]{"1.5.2", "v1.5.3-20260928", "1.5.3-1-20260929"})
+            assertEquals("1.5.3-2", NativeSession.nCheckRelease(installed, release, "desktop")[0]);
+        for (String installed : new String[]{"1.5.3-2-20260927", "1.5.3-3-20260928", "1.6.0"})
+            assertEquals("", NativeSession.nCheckRelease(installed, release, "desktop")[0]);
     }
 
     @Test public void legacyVersionWaitsForConnectionAndNeverFetches() {
@@ -54,10 +59,10 @@ public class RemoteVersionCheckTest {
         RemoteVersionCheck check = new RemoteVersionCheck(fetches, () -> notices[0]++);
         check.hostInfo(host("1.0.0")); check.connected(); check.reset();
         assertEquals(1, fetches.cancellations);
-        fetches.replies.get(0).accept(json("{\"version\":\"2.0.0\"}")); assertEquals(0, notices[0]);
+        fetches.replies.get(0).accept(feed("v2.0.0", "crossdesk-win-x64-v2.0.0.exe")); assertEquals(0, notices[0]);
         check.connected(); check.hostInfo(host("3.0.0"));
-        fetches.replies.get(0).accept(json("{\"version\":\"2.0.0\"}"));
-        fetches.replies.get(1).accept(json("{\"version\":\"2.0.0\"}")); assertEquals(0, notices[0]);
+        fetches.replies.get(0).accept(feed("v2.0.0", "crossdesk-win-x64-v2.0.0.exe"));
+        fetches.replies.get(1).accept(feed("v2.0.0", "crossdesk-win-x64-v2.0.0.exe")); assertEquals(0, notices[0]);
         check.reset(); assertEquals(1, fetches.cancellations);
     }
 

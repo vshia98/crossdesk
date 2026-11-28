@@ -4,6 +4,7 @@
 #include <thread>
 
 #include "lan_session_manager.h"
+#include "network_endpoint_policy.h"
 
 namespace crossdesk::mobile_controller {
 namespace {
@@ -23,6 +24,7 @@ std::string DirectConnection::Endpoint(const std::string& input) {
   if (input.empty()) return {};
   try {
     const auto [ip, port] = lan::ParseEndpoint(input, kDefaultPort);
+    if (!IsAllowedNetworkHost(ip)) return {};
     return lan::FormatEndpoint(ip, port);
   } catch (const std::exception&) {
     return {};
@@ -42,7 +44,8 @@ bool DirectConnection::Start(MiniRtcPeerPtr* peer, const std::string& endpoint,
                              const std::string& password,
                              const std::string& expected_key, bool saved,
                              Notify notify) {
-  if (!peer || impl_->worker.joinable() || !lan::ValidPassword(password)) return false;
+  const auto target = Endpoint(endpoint);
+  if (target.empty() || !peer || impl_->worker.joinable() || !lan::ValidPassword(password)) return false;
   try {
     impl_->stopping = false;
     lan::SessionManager::Hooks hooks;
@@ -91,7 +94,7 @@ bool DirectConnection::Start(MiniRtcPeerPtr* peer, const std::string& endpoint,
     };
     auto manager = std::make_unique<lan::SessionManager>(peer, std::move(hooks));
     auto session =
-        manager->Connect(endpoint, kDefaultPort, password, expected_key, saved);
+        manager->Connect(target, kDefaultPort, password, expected_key, saved);
     impl_->peer = peer;
     std::atomic_store(&impl_->session, session);
     impl_->worker = std::thread([this, manager = std::move(manager), session] {

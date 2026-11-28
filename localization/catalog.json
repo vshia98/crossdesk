@@ -3260,7 +3260,7 @@
       "pt-BR": "ID de par {0}",
       "ru": "Идентификатор узла {0}",
       "tr": "Uzak cihaz kimliği  {0}",
-      "he": "מזהה מרוחק \u2066{0}\u2069"
+      "he": "מזהה מרוחק ⁦{0}⁩"
     },
     "对等连接失败": {
       "zh-Hans": "对等连接失败",
@@ -6718,7 +6718,7 @@
       "pt-BR": "ID local {0}",
       "ru": "Локальный идентификатор {0}",
       "tr": "Bu cihazın kimliği  {0}",
-      "he": "המזהה שלי \u2066{0}\u2069"
+      "he": "המזהה שלי ⁦{0}⁩"
     },
     "本机 IP / 端口": {
       "zh-Hans": "本机 IP / 端口",
@@ -14237,6 +14237,62 @@
       "pt-BR": "Verifique a rede local, a resolução de nomes e as permissões de rede",
       "tr": "Yerel ağı, yerel ad çözümlemesini ve ağ izinlerini denetleyin",
       "he": "ודאו שהמכשירים מחוברים לאותה רשת מקומית ובדקו את פענוח השמות ואת הרשאות הגישה לרשת המקומית"
+    },
+    "仅 IP 直连": {
+      "zh-Hans": "仅 IP 直连",
+      "en": "Direct IP only",
+      "ru": "Только прямое IP-подключение",
+      "zh-Hant": "僅 IP 直連",
+      "ja": "IP 直接接続のみ",
+      "ko": "직접 IP 연결만",
+      "de": "Nur direkte IP-Verbindung",
+      "fr": "Connexion IP directe uniquement",
+      "es": "Solo conexión IP directa",
+      "pt-BR": "Somente conexão IP direta",
+      "tr": "Yalnızca doğrudan IP",
+      "he": "חיבור IP ישיר בלבד"
+    },
+    "设备 ID 连接需要设置自建服务器": {
+      "zh-Hans": "设备 ID 连接需要设置自建服务器",
+      "en": "Set up a self-hosted server to connect by device ID",
+      "ru": "Для подключения по ID устройства настройте собственный сервер",
+      "zh-Hant": "使用裝置 ID 連線需要設定自架伺服器",
+      "ja": "デバイス ID で接続するには自前のサーバーを設定してください",
+      "ko": "기기 ID로 연결하려면 자체 호스팅 서버를 설정하세요",
+      "de": "Für Verbindungen per Geräte-ID einen eigenen Server einrichten",
+      "fr": "Configurez votre propre serveur pour vous connecter par identifiant d’appareil",
+      "es": "Configura tu propio servidor para conectar por ID de dispositivo",
+      "pt-BR": "Configure seu próprio servidor para conectar pelo ID do dispositivo",
+      "tr": "Cihaz kimliğiyle bağlanmak için kendi sunucunuzu ayarlayın",
+      "he": "כדי להתחבר באמצעות מזהה מכשיר, יש להגדיר שרת משלך"
+    },
+    "请输入自建服务器地址": {
+      "zh-Hans": "请输入自建服务器地址",
+      "en": "Enter your self-hosted server address",
+      "ru": "Введите адрес собственного сервера",
+      "zh-Hant": "請輸入自架伺服器位址",
+      "ja": "自前のサーバーのアドレスを入力してください",
+      "ko": "자체 호스팅 서버 주소를 입력하세요",
+      "de": "Adresse des eigenen Servers eingeben",
+      "fr": "Saisissez l’adresse de votre propre serveur",
+      "es": "Introduce la dirección de tu propio servidor",
+      "pt-BR": "Digite o endereço do seu próprio servidor",
+      "tr": "Kendi sunucunuzun adresini girin",
+      "he": "יש להזין את כתובת השרת שלך"
+    },
+    "暂无可用更新": {
+      "zh-Hans": "暂无可用更新",
+      "en": "No update available",
+      "ru": "Доступных обновлений нет",
+      "zh-Hant": "暫無可用更新",
+      "ja": "利用可能なアップデートはありません",
+      "ko": "사용 가능한 업데이트 없음",
+      "de": "Keine Aktualisierung verfügbar",
+      "fr": "Aucune mise à jour disponible",
+      "es": "No hay actualizaciones disponibles",
+      "pt-BR": "Nenhuma atualização disponível",
+      "tr": "Güncelleme yok",
+      "he": "אין עדכון זמין"
     }
   },
   "desktop": {
@@ -15780,7 +15836,10 @@
       "远端 IP 或域名",
       "输入 IP 或域名，可指定端口",
       "请输入有效的 IP 或域名",
-      "请检查同一局域网、本地名称解析和本地网络权限"
+      "请检查同一局域网、本地名称解析和本地网络权限",
+      "仅 IP 直连",
+      "设备 ID 连接需要设置自建服务器",
+      "请输入自建服务器地址"
     ],
     "ios": [
       "%1$@ 传输失败",
@@ -16170,7 +16229,11 @@
       "远端 IP 或域名",
       "输入 IP 或域名，可指定端口",
       "请输入有效的 IP 或域名",
-      "请检查同一局域网、本地名称解析和本地网络权限"
+      "请检查同一局域网、本地名称解析和本地网络权限",
+      "仅 IP 直连",
+      "设备 ID 连接需要设置自建服务器",
+      "请输入自建服务器地址",
+      "暂无可用更新"
     ],
     "harmony": [
       "OpenFEC 告知",

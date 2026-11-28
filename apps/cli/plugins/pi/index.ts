@@ -43,6 +43,8 @@ export default function crossdesk(pi: ExtensionAPI) {
       const device = (args.trim() || await ctx.ui.input("CrossDesk device ID", "9 digits"))?.trim();
       if (!device) return;
       if (!/^\d{9}$/.test(device)) { ctx.ui.notify("Expected a 9-digit device ID", "error"); return; }
+      const server = process.env.CROSSDESK_SERVER?.trim() || (await ctx.ui.input("Self-hosted signaling server"))?.trim();
+      if (!server) return;
       // A custom masked prompt keeps credentials out of the editor, history,
       // extension messages, model tools and package configuration.
       let password = await ctx.ui.custom<string | undefined>((tui, _theme, _keys, done) => {
@@ -95,7 +97,7 @@ export default function crossdesk(pi: ExtensionAPI) {
           const finish = () => { if (closed) return; closed = true; cleanup(); stop = undefined; lines = []; done(); };
           stop = finish;
           const fail = (reason: string) => { bridgeStopped = true; error = clean(reason); cleanup(); tui.requestRender(); };
-          child = spawn(process.env.CROSSDESK_CLI || "crossdesk-cli", ["bridge", "--stdio", "--password-fd", "3"], {
+          child = spawn(process.env.CROSSDESK_CLI || "crossdesk-cli", ["bridge", "--stdio", "--password-fd", "3", "--server", server], {
             shell: false, stdio: ["pipe", "pipe", "pipe", "pipe"],
           });
           const processChild = child;

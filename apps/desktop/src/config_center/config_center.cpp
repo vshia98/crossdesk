@@ -1,5 +1,7 @@
 #include "config_center.h"
 
+#include "allowed_endpoint.h"
+
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -14,7 +16,6 @@
 #include "autostart.h"
 #include "platform/autostart_backend.h"
 #include "rd_log.h"
-#include <minirtc.h>
 
 #ifdef _WIN32
 #include "platform/windows/runtime_daemon.h"
@@ -194,23 +195,19 @@ int ConfigCenter::Load() {
   enable_self_hosted_ =
       ini_->GetBoolValue(section_, "enable_self_hosted", enable_self_hosted_);
 
-  const char* signal_server_host_value =
-      ini_->GetValue(section_, "signal_server_host", nullptr);
-  if (signal_server_host_value != nullptr &&
-      strlen(signal_server_host_value) > 0) {
-    signal_server_host_ = signal_server_host_value;
-  } else {
-    signal_server_host_ = "";
+  signal_server_host_ = ini_->GetValue(section_, "signal_server_host", "");
+  signal_server_port_ = static_cast<int>(ini_->GetLongValue(section_, "signal_server_port", 0));
+  MiniRtcSignalServerAddress address{};
+  if ((!signal_server_host_.empty() || enable_self_hosted_) &&
+      !ParseAllowedSignalServer(signal_server_host_, address)) {
+    // Retire saved public endpoints before restoring any identity or opening a socket.
+    signal_server_host_.clear();
+    enable_self_hosted_ = false;
+    ini_->Delete(section_, "signal_server_host");
+    ini_->SetBoolValue(section_, "enable_self_hosted", false);
+    persist_config_migration = true;
   }
-  const char* signal_server_port_value =
-      ini_->GetValue(section_, "signal_server_port", nullptr);
-  if (signal_server_port_value != nullptr &&
-      strlen(signal_server_port_value) > 0) {
-    signal_server_port_ =
-        static_cast<int>(ini_->GetLongValue(section_, "signal_server_port", 0));
-  } else {
-    signal_server_port_ = 0;
-  }
+  if (enable_ip_direct_ && !enable_self_hosted_) connection_mode_ = CONNECTION_MODE::DIRECT_IP;
   enable_autostart_ =
       ini_->GetBoolValue(section_, "enable_autostart", enable_autostart_);
   enable_daemon_ = ini_->GetBoolValue(section_, "enable_daemon", enable_daemon_);
@@ -413,8 +410,8 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   host.SetUnicode(true);
   if (host.LoadData(contents.c_str(), contents.size()) < 0 ||
       host.GetLongValue(section_, "shared_identity_config_version", 0) != 1) return -1;
-  const bool self_hosted = host.GetBoolValue(section_, "enable_self_hosted", false);
-  const std::string server = host.GetValue(section_, "signal_server_host", "");
+  bool self_hosted = host.GetBoolValue(section_, "enable_self_hosted", false);
+  std::string server = host.GetValue(section_, "signal_server_host", "");
   const long port = host.GetLongValue(section_, "signal_server_port", 0);
   const long turn = host.GetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
   const bool realtime_rc = host.GetBoolValue(section_, "desktop_realtime_rate_control",
@@ -430,9 +427,16 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const bool trusted = host.GetBoolValue(section_, "trusted_devices_only", false);
   const bool lock = host.GetBoolValue(section_, "lock_on_disconnect", true);
   MiniRtcSignalServerAddress address{};
+  // A saved Windows host profile may still name the former provider. Preserve
+  // its trust and lock settings while detaching that endpoint on import.
+  if (!server.empty() && MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) == 0 &&
+      !IsAllowedNetworkHost(address.host)) {
+    self_hosted = false;
+    server.clear();
+  }
   if (!IsValidTurnModeValue(turn) || codec < 0 || codec > static_cast<long>(VIDEO_ENCODE_FORMAT::H265) ||
-      (self_hosted && (port < 1 || port > 65535 ||
-       MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
+      ((self_hosted || !server.empty()) && !ParseAllowedSignalServer(server, address)) ||
+      (self_hosted && (port < 1 || port > 65535))) return -1;
   if (StoreValues({{"enable_self_hosted", self_hosted ? "true" : "false"},
                    {"signal_server_host", server}, {"signal_server_port", std::to_string(port)},
                    {"turn_mode", std::to_string(turn)}, {"video_encode_format", std::to_string(codec)},
@@ -531,7 +535,7 @@ int ConfigCenter::SetForceRelay(bool force_relay) {
 
 int ConfigCenter::SetServerHost(const std::string& host) {
   MiniRtcSignalServerAddress address{};
-  if (MiniRtcParseSignalServerAddress(host.data(), host.size(), &address) != 0) return -1;
+  if (!ParseAllowedSignalServer(host, address)) return -1;
   if (address.port) return SetServerEndpoint(host, address.port);
   const auto normalized = std::string(address.host) + address.target;
   if (StoreValues({{"signal_server_host", normalized}}) != 0) return -1;
@@ -541,7 +545,7 @@ int ConfigCenter::SetServerHost(const std::string& host) {
 
 int ConfigCenter::SetServerEndpoint(const std::string& host, int port) {
   MiniRtcSignalServerAddress address{};
-  if (MiniRtcParseSignalServerAddress(host.data(), host.size(), &address) != 0) return -1;
+  if (!ParseAllowedSignalServer(host, address)) return -1;
   if (address.port) port = address.port;
   if (port < 1 || port > 65535) return -1;
   const auto normalized = std::string(address.host) + address.target;
@@ -559,7 +563,9 @@ int ConfigCenter::SetServerPort(int port) {
 }
 
 int ConfigCenter::SetSelfHosted(bool enabled) {
-  if (enabled && (signal_server_host_.empty() || signal_server_port_ < 1 || signal_server_port_ > 65535)) return -1;
+  MiniRtcSignalServerAddress address{};
+  if (enabled && (!ParseAllowedSignalServer(signal_server_host_, address) ||
+                  signal_server_port_ < 1 || signal_server_port_ > 65535)) return -1;
   if (StoreValues({{"enable_self_hosted", enabled ? "true" : "false"}}) != 0) return -1;
   enable_self_hosted_ = enabled;
   return 0;
@@ -864,7 +870,7 @@ std::string ConfigCenter::GetSignalServerHost() const {
 int ConfigCenter::GetSignalServerPort() const { return signal_server_port_; }
 
 std::string ConfigCenter::GetDefaultServerHost() const {
-  return signal_server_host_default_;
+  return {};
 }
 
 int ConfigCenter::GetDefaultSignalServerPort() const {

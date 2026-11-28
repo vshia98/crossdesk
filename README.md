@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="CrossDesk logo with the icon on the left and a two-tone wordmark on the right" />
   <p>A lightweight, cross-platform remote desktop for computers, browsers, mobile devices, and terminals, with DeskHub for viewing and controlling multiple desktops.</p>
-  <p><a href="https://www.crossdesk.cn/">Website</a> · <a href="https://github.com/kunkundi/crossdesk/releases">Download</a> · <a href="#build">Build guide</a> · <a href="https://web.crossdesk.cn/">Open Web Client</a> · <a href="README_ZH.md">中文</a> · <a href="README_JA.md">日本語</a></p>
+  <p><a href="https://github.com/vshia98/crossdesk/releases">Download</a> · <a href="#build">Build guide</a> · <a href="https://github.com/kunkundi/crossdesk-web-client">Self-hosted web client</a> · <a href="README_ZH.md">中文</a> · <a href="README_JA.md">日本語</a></p>
 </div>
 
 <div align="center">
@@ -10,9 +10,8 @@
 
 [![Clients](https://img.shields.io/badge/client-Desktop%20%7C%20Mobile%20%7C%20Web%20%7C%20CLI-2ea44f?style=flat)](#download)
 
-[![Release](https://img.shields.io/github/v/release/kunkundi/crossdesk?style=flat)](https://github.com/kunkundi/crossdesk/releases)
-[![npm](https://img.shields.io/npm/v/%40chunkdash%2Fcrossdesk-cli?style=flat)](https://www.npmjs.com/package/@chunkdash/crossdesk-cli)
-[![Build](https://img.shields.io/github/actions/workflow/status/kunkundi/crossdesk/build.yml?style=flat&label=build)](https://github.com/kunkundi/crossdesk/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/vshia98/crossdesk?style=flat)](https://github.com/vshia98/crossdesk/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/vshia98/crossdesk/build.yml?style=flat&label=build&branch=fix%2Freview-regressions)](https://github.com/vshia98/crossdesk/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/kunkundi/crossdesk?style=flat&label=stars)](https://github.com/kunkundi/crossdesk/stargazers)
 
@@ -68,26 +67,26 @@ CrossDesk connects your computers from desktop, browser, mobile, and terminal cl
 
 ## Download and platform support
 
-Get a package matching your OS and CPU architecture from the [website](https://www.crossdesk.cn/) or [GitHub Releases](https://github.com/kunkundi/crossdesk/releases), or open the [Web Client](https://web.crossdesk.cn/) directly.
+Get a package for your OS and CPU from [this fork’s GitHub Releases](https://github.com/vshia98/crossdesk/releases). If your platform has no release yet, [build the repair branch](#build).
 
 | Platform | Support and installation |
 | --- | --- |
 | Windows | **Control + host**. Windows 10+, x64; `.exe` installer, with portable builds also supported |
 | macOS | **Control + host**. macOS 14.0+; x64 / arm64 `.pkg` for Intel / Apple Silicon |
 | Linux | **Control + host**. Ubuntu 20.04+, glibc 2.31 baseline; amd64 / arm64 `.deb` |
-| iOS / iPadOS | **Control only**. Install from the [App Store](https://apps.apple.com/app/id6828859211); check the listing for its OS requirements. Current source targets iOS 16.0+ and can also be built and signed locally |
+| iOS / iPadOS | **Control only**. iOS 16+. Build and sign this branch with Xcode, or sign its unsigned GitHub build |
 | Android | **Control only**. Android 8.0+, arm64; install the signed APK or build from source |
 | HarmonyOS PC (development) | **Control + host**. API 26, arm64; build and sign a HAP with DevEco; physical-device validation is ongoing |
 | HarmonyOS phones / tablets (development) | **Control only**. API 20+, arm64; build and sign a HAP with DevEco; physical-device validation is ongoing |
 | Web | **Control only**. A WebRTC-capable browser; no client installation on the controlling device |
-| Terminal CLI (development) | **Control only**. Distribution targets: macOS / Linux (x64, arm64) and Windows (x64). [Install from npm](#cli-npm) or build from source; see the [CLI guide](apps/cli/README.md) (Chinese) for system requirements and compatibility |
+| Terminal CLI (development) | **Control only**. Distribution targets: macOS / Linux (x64, arm64) and Windows (x64). [Install the fork’s CLI package](#cli-npm) or build from source; see the [CLI guide](apps/cli/README.md) (Chinese) for system requirements and compatibility |
 | MCP (development) | **Control only**. Operate and watch a remote computer in Codex or DSH. DSH needs one plugin package; Codex also needs Node.js 22+. See [installation and usage](apps/mcp/README.md) (Chinese) |
 
 Choose the package for your operating system and processor. Some development features may not be available in released packages; check the release notes for your download.
 
 - **Linux:** use `crossdesk-linux-…deb` for an existing desktop, or `crossdesk-virtual-desktop-xfce-…deb` for a server needing a separate Xfce desktop. Choose one. See [installation details](docs/USER_GUIDE_EN.md#installation) and [headless operation](docs/HEADLESS_EN.md).
 - **macOS:** grant Screen Recording and Accessibility when prompted on first launch. These enable desktop capture and remote keyboard/mouse input. See [permissions](docs/USER_GUIDE_EN.md#installation).
-- **iOS:** install from the [App Store](https://apps.apple.com/app/id6828859211). Unsigned GitHub artifacts still require signing; see the [iOS build guide](apps/ios/README.md). HarmonyOS requires a signed DevEco build; see the [HarmonyOS guide](apps/harmony/README.md) (Chinese).
+- **iOS:** GitHub builds require signing. See the [iOS build guide](apps/ios/README.md). HarmonyOS requires a signed DevEco build. See the [HarmonyOS guide](apps/harmony/README.md) (Chinese).
 
 <a id="build"></a>
 
@@ -96,7 +95,7 @@ Choose the package for your operating system and processor. Some development fea
 The desktop client uses Xmake. Install Git, Xmake 3.1.1 or newer, and the toolchain and dependencies for your platform, then clone the source and submodules:
 
 ```bash
-git clone --recurse-submodules https://github.com/kunkundi/crossdesk.git
+git clone --branch fix/review-regressions --recurse-submodules https://github.com/vshia98/crossdesk.git
 cd crossdesk
 ```
 
@@ -110,11 +109,13 @@ cd crossdesk
 
 ### Connect by device ID
 
+The desktop starts in [direct IP mode](#lan-direct). To use device IDs, configure the same self-hosted signaling server on the host and controller. On desktop, open **Settings → General → Self-Hosted Config**.
+
 1. **Prepare the host.** Install and run CrossDesk on the computer to control, select ID mode, and wait for the server-connected status, then find its ID and password under **Local Desktop**.
-2. **Connect.** On another computer, enter the host's 9-digit ID and click **Connect**. Native mobile clients and the [Web Client](https://web.crossdesk.cn/) can also connect.
+2. **Connect.** On another computer, enter the host's 9-digit ID and click **Connect**. Native mobile clients and a self-hosted web client can also connect.
 3. **Verify the password.** Enter the host's current connection password and wait for the desktop to appear. On desktop, select **Remember password** to reconnect later from **Recent Connections**.
 
-For self-hosting, connect both ends to the same service and update the server before upgrading clients. See the [user guide](docs/USER_GUIDE_EN.md#quick-start) for connection steps and the [FAQ](docs/FAQ.md#english) for connection, video, and input problems.
+Update the server before upgrading clients. See the [user guide](docs/USER_GUIDE_EN.md#quick-start) for connection steps and the [FAQ](docs/FAQ.md#english) for connection, video, and input problems.
 
 <a id="lan-direct"></a>
 
@@ -230,26 +231,17 @@ ANSI displays characters; Kitty displays pixels. Appearance depends on terminal 
 
 <a id="cli-npm"></a>
 
-### Install from npm and connect
+### Install the CLI and connect
 
-Install **Node.js 22 or later** and npm, then get [@chunkdash/crossdesk-cli](https://www.npmjs.com/package/@chunkdash/crossdesk-cli). npm selects the native executable for your OS and CPU architecture; Xmake and a C++ toolchain are not required.
+Install Node.js 22 or later. In [the CLI workflow](https://github.com/vshia98/crossdesk/actions/workflows/build-cli.yml?query=branch%3Afix%2Freview-regressions), open a successful run for this branch and download the `npm-<platform>` artifact for your OS and architecture. Extract it and install both local packages, replacing the filenames below with the downloaded names.
 
 ```sh
-npm install -g @chunkdash/crossdesk-cli@latest
+npm install -g ./chunkdash-crossdesk-cli-VERSION.tgz ./chunkdash-crossdesk-cli-PLATFORM-VERSION.tgz
 crossdesk-cli doctor --json
-crossdesk-cli 123456789
+crossdesk-cli 123456789 --server relay.example.org
 ```
 
-Replace `123456789` with the host's 9-digit device ID and enter its password at the hidden prompt. Connections start in read-only, silent mode; `doctor` checks the local environment without connecting. To update, run `npm install -g @chunkdash/crossdesk-cli@latest` again.
-
-You can also use `npx` without a global installation. The first run downloads the matching platform package:
-
-```sh
-npx @chunkdash/crossdesk-cli@latest doctor --json
-npx @chunkdash/crossdesk-cli@latest 123456789
-```
-
-Install the main `@chunkdash/crossdesk-cli` package with npm optional dependencies enabled; do not add `--omit=optional`. Installing a platform package alone does not register the `crossdesk-cli` command. See the [npm distribution guide](apps/cli/docs/npm-distribution.md) (Chinese) for platform requirements, migration from older packages, and troubleshooting.
+Replace the example hostname with your signaling server and the ID with the host’s 9-digit device ID. Enter the password at the hidden prompt. To update, install both packages from a newer build of this branch.
 
 ### Everyday controls
 
@@ -257,10 +249,10 @@ Connections start read-only and silent. Press `c` in read-only mode to enable ke
 
 ```sh
 # Character graphics in a standard terminal
-crossdesk-cli 123456789 --renderer ansi
+crossdesk-cli 123456789 --server relay.example.org --renderer ansi
 
 # Pixel graphics in a terminal supporting the Kitty graphics protocol
-crossdesk-cli 123456789 --renderer kitty
+crossdesk-cli 123456789 --server relay.example.org --renderer kitty
 ```
 
 The CLI connects by device ID. Direct IP, audio playback, file transfer, clipboard synchronization, and hosts with trusted-device restrictions are not currently supported. The host needs CrossDesk and an available desktop session. Self-hosted servers must support CLI connections.
@@ -282,7 +274,7 @@ The CLI connects by device ID. Direct IP, audio playback, file transfer, clipboa
 | Codex desktop | [Codex setup](apps/mcp/README.md#install-codex) (Chinese): register the MCP server; no extra plugin | The Agent opens the built-in browser on the right |
 | DeepSeek Harness desktop (DSH) | [DSH setup](apps/mcp/README.md#install-dsh) (Chinese): install one platform plugin package; MCP registration is automatic | The plugin opens the current chat's browser sidebar automatically |
 
-1. [Download the platform package for your local computer](apps/mcp/README.md#install-package), then follow the guide for your app above.
+1. Download `crossdesk-mcp-<platform>` from [the CLI workflow for this branch](https://github.com/vshia98/crossdesk/actions/workflows/build-cli.yml?query=branch%3Afix%2Freview-regressions), then follow the guide for your local app above.
 2. Ask the Agent to open CrossDesk. Choose a device and enter its password in the local monitoring panel, then grant view-only or control access. Saving a password and allowing future automatic connections are separate choices.
 3. The Agent uses screenshots, keyboard and mouse actions, and structured desktop tools. You can watch live, pause the Agent, take over manually, or disconnect.
 
@@ -296,7 +288,7 @@ The service supports up to 8 concurrent device sessions, multi-display observati
 
 ### iOS / iPadOS
 
-Install the native controller from the [App Store](https://apps.apple.com/app/id6828859211). It supports touch and a virtual mouse, multiple monitors, remote audio, file transfers, and text clipboard. Tap **Clipboard** in the floating menu to send local text, up to 128 KiB per transfer. Video settings can change supported remote display resolutions and remember confirmed choices. iPhone and iPad cannot currently act as remote hosts; in-app update checks point to the App Store.
+Build and sign the native controller from this branch to use it on an iPhone or iPad. It supports touch and a virtual mouse, multiple monitors, remote audio, file transfers, and text clipboard. Tap **Clipboard** in the floating menu to send local text, up to 128 KiB per transfer. Video settings can change supported remote display resolutions and remember confirmed choices. iPhone and iPad cannot currently act as remote hosts. Update notifications open the matching release on this fork’s GitHub Releases page.
 
 [User guide](docs/USER_GUIDE_EN.md#ios) · [Build and signing](apps/ios/README.md)
 
@@ -381,7 +373,7 @@ CrossDesk is licensed under [GPL-3.0-only](LICENSE). See the [Privacy Policy](PR
 
 ### Code signing policy
 
-CrossDesk uses SignPath.io to sign official Windows releases built from this repository.
+The upstream CrossDesk project uses SignPath.io to sign its official Windows releases.
 
 **Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).**
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="左にアイコン、右に 2 色のワードマークを配した CrossDesk のロゴ" />
   <p>コンピューター、ブラウザ、モバイルデバイス、ターミナルから使える軽量なクロスプラットフォームのリモートデスクトップです。DeskHub で複数のデスクトップをまとめて表示・操作できます。</p>
-  <p><a href="https://www.crossdesk.cn/">Web サイト</a> · <a href="https://github.com/kunkundi/crossdesk/releases">ダウンロード</a> · <a href="#build">ビルドガイド</a> · <a href="https://web.crossdesk.cn/">Web クライアントを開く</a> · <a href="README.md">English</a> · <a href="README_ZH.md">中文</a></p>
+  <p><a href="https://github.com/vshia98/crossdesk/releases">ダウンロード</a> · <a href="#build">ビルドガイド</a> · <a href="https://github.com/kunkundi/crossdesk-web-client">Web クライアントのデプロイ</a> · <a href="README.md">English</a> · <a href="README_ZH.md">中文</a></p>
 </div>
 
 <div align="center">
@@ -10,9 +10,8 @@
 
 [![Clients](https://img.shields.io/badge/client-Desktop%20%7C%20Mobile%20%7C%20Web%20%7C%20CLI-2ea44f?style=flat)](#download)
 
-[![Release](https://img.shields.io/github/v/release/kunkundi/crossdesk?style=flat)](https://github.com/kunkundi/crossdesk/releases)
-[![npm](https://img.shields.io/npm/v/%40chunkdash%2Fcrossdesk-cli?style=flat)](https://www.npmjs.com/package/@chunkdash/crossdesk-cli)
-[![Build](https://img.shields.io/github/actions/workflow/status/kunkundi/crossdesk/build.yml?style=flat&label=build)](https://github.com/kunkundi/crossdesk/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/vshia98/crossdesk?style=flat)](https://github.com/vshia98/crossdesk/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/vshia98/crossdesk/build.yml?style=flat&label=build&branch=fix%2Freview-regressions)](https://github.com/vshia98/crossdesk/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/kunkundi/crossdesk?style=flat&label=stars)](https://github.com/kunkundi/crossdesk/stargazers)
 
@@ -68,26 +67,26 @@ CrossDesk は、デスクトップ、ブラウザ、モバイル、ターミナ�
 
 ## ダウンロードと対応プラットフォーム
 
-[Web サイト](https://www.crossdesk.cn/) または [GitHub Releases](https://github.com/kunkundi/crossdesk/releases) から、お使いの OS と CPU アーキテクチャに合ったパッケージを入手するか、[Web クライアント](https://web.crossdesk.cn/) を直接開いてください。
+[このフォークの GitHub Releases](https://github.com/vshia98/crossdesk/releases) から、OS と CPU に合ったパッケージをダウンロードしてください。対応するリリースがまだない場合は、[修正ブランチからビルド](#build)できます。
 
 | プラットフォーム | 対応状況とインストール |
 | --- | --- |
 | Windows | **操作側 + ホスト**。Windows 10 以降、x64。`.exe` インストーラーのほか、ポータブル版にも対応しています |
 | macOS | **操作側 + ホスト**。macOS 14.0 以降。Intel / Apple Silicon 向けの x64 / arm64 `.pkg` |
 | Linux | **操作側 + ホスト**。Ubuntu 20.04 以降、glibc 2.31 がベースライン。amd64 / arm64 `.deb` |
-| iOS / iPadOS | **操作側のみ**。[App Store](https://apps.apple.com/app/id6828859211) からインストールします。OS の要件はストアのページで確認してください。現在のソースは iOS 16.0 以降を対象としており、ローカルでビルドして署名することもできます |
+| iOS / iPadOS | **操作側のみ**。iOS 16 以降。Xcode でこのブランチをビルドして署名するか、GitHub の未署名ビルドに署名してください |
 | Android | **操作側のみ**。Android 8.0 以降、arm64。署名済みの APK をインストールするか、ソースからビルドします |
 | HarmonyOS PC（開発中） | **操作側 + ホスト**。API 26、arm64。DevEco で HAP をビルドして署名します。実機での検証は進行中です |
 | HarmonyOS のスマートフォン / タブレット（開発中） | **操作側のみ**。API 20 以降、arm64。DevEco で HAP をビルドして署名します。実機での検証は進行中です |
 | Web | **操作側のみ**。WebRTC に対応したブラウザ。操作側のデバイスにクライアントをインストールする必要はありません |
-| ターミナル CLI（開発中） | **操作側のみ**。配布対象: macOS / Linux（x64、arm64）と Windows（x64）。[npm からインストール](#cli-npm) するか、ソースからビルドします。システム要件と互換性は [CLI ガイド](apps/cli/README.md)（中国語）を参照してください |
+| ターミナル CLI（開発中） | **操作側のみ**。配布対象: macOS / Linux（x64、arm64）と Windows（x64）。[このフォークの CLI パッケージをインストール](#cli-npm) するか、ソースからビルドします。システム要件と互換性は [CLI ガイド](apps/cli/README.md)（中国語）を参照してください |
 | MCP（開発中） | **操作側のみ**。Codex または DSH でリモートコンピューターを操作・監視します。DSH ではプラグインパッケージが 1 つ必要で、Codex ではさらに Node.js 22 以降が必要です。[インストールと使い方](apps/mcp/README.md)（中国語）を参照してください |
 
 お使いのオペレーティングシステムとプロセッサーに合ったパッケージを選んでください。開発中の機能の一部は、リリース済みのパッケージでは利用できない場合があります。ダウンロードするバージョンのリリースノートを確認してください。
 
 - **Linux:** 既存のデスクトップで使う場合は `crossdesk-linux-…deb`、別の Xfce デスクトップが必要なサーバーでは `crossdesk-virtual-desktop-xfce-…deb` を使用します。どちらか一方を選んでください。[インストールの詳細](docs/USER_GUIDE_EN.md#installation) と [ヘッドレス運用](docs/HEADLESS_EN.md) を参照してください。
 - **macOS:** 初回起動時に求められたら、画面収録とアクセシビリティの権限を付与してください。これらはデスクトップのキャプチャとリモートからのキーボード/マウス入力に必要です。[権限](docs/USER_GUIDE_EN.md#installation) を参照してください。
-- **iOS:** [App Store](https://apps.apple.com/app/id6828859211) からインストールします。署名されていない GitHub の成果物は引き続き署名が必要です。[iOS ビルドガイド](apps/ios/README.md) を参照してください。HarmonyOS では DevEco で署名したビルドが必要です。[HarmonyOS ガイド](apps/harmony/README.md)（中国語）を参照してください。
+- **iOS:** GitHub の未署名ビルドは署名が必要です。[iOS ビルドガイド](apps/ios/README.md)を参照してください。HarmonyOS は DevEco で署名します。[HarmonyOS ガイド](apps/harmony/README.md)（中国語）を参照してください。
 
 <a id="build"></a>
 
@@ -96,7 +95,7 @@ CrossDesk は、デスクトップ、ブラウザ、モバイル、ターミナ�
 デスクトップクライアントは Xmake を使用します。Git、Xmake 3.1.1 以降、お使いのプラットフォーム用のツールチェーンと依存関係をインストールしてから、ソースとサブモジュールをクローンします。
 
 ```bash
-git clone --recurse-submodules https://github.com/kunkundi/crossdesk.git
+git clone --branch fix/review-regressions --recurse-submodules https://github.com/vshia98/crossdesk.git
 cd crossdesk
 ```
 
@@ -110,11 +109,13 @@ cd crossdesk
 
 ### デバイス ID で接続する
 
+デスクトップの初期設定は [IP 直接接続](#lan-direct) です。デバイス ID を使うには、ホストと操作側の両方に同じ自前のシグナリングサーバーを設定してください。デスクトップでの設定場所は **設定 → 一般 → セルフホストサーバー** です。
+
 1. **ホストを準備します。** 操作したいコンピューターに CrossDesk をインストールして起動し、ID モードを選択して、サーバーに接続済みの状態になるまで待ちます。その後、**ローカルデスクトップ** で ID とパスワードを確認します。
-2. **接続します。** 別のコンピューターでホストの 9 桁の ID を入力し、**接続** をクリックします。ネイティブのモバイルクライアントや [Web クライアント](https://web.crossdesk.cn/) からも接続できます。
+2. **接続します。** 別のコンピューターでホストの 9 桁の ID を入力し、**接続** をクリックします。ネイティブのモバイルクライアントや 自分でホストする Web クライアント からも接続できます。
 3. **パスワードを確認します。** ホストの現在の接続パスワードを入力し、デスクトップが表示されるまで待ちます。デスクトップ版では **パスワードを記憶する** を選択すると、後で **最近の接続** から再接続できます。
 
-セルフホスティングの場合は、両端を同じサービスに接続し、クライアントをアップグレードする前にサーバーを更新してください。接続手順は [ユーザーガイド](docs/USER_GUIDE_EN.md#quick-start) を、接続、映像、入力の問題については [FAQ](docs/FAQ.md#english) を参照してください。
+クライアントをアップグレードする前にサーバーを更新してください。接続手順は [ユーザーガイド](docs/USER_GUIDE_EN.md#quick-start) を、接続、映像、入力の問題については [FAQ](docs/FAQ.md#english) を参照してください。
 
 <a id="lan-direct"></a>
 
@@ -230,26 +231,17 @@ ANSI は文字を、Kitty はピクセルを表示します。見た目はター
 
 <a id="cli-npm"></a>
 
-### npm からインストールして接続する
+### CLI をインストールして接続する
 
-**Node.js 22 以降** と npm をインストールしてから、[@chunkdash/crossdesk-cli](https://www.npmjs.com/package/@chunkdash/crossdesk-cli) を入手します。npm がお使いの OS と CPU アーキテクチャに合ったネイティブの実行ファイルを選択するため、Xmake や C++ のツールチェーンは不要です。
+Node.js 22 以降をインストールします。[このブランチの CLI ワークフロー](https://github.com/vshia98/crossdesk/actions/workflows/build-cli.yml?query=branch%3Afix%2Freview-regressions)で成功した実行を開き、OS と CPU に合う `npm-<platform>` をダウンロードして展開します。下記のファイル名を実際の名前に置き換えて、ローカルの両パッケージを一緒にインストールしてください。
 
 ```sh
-npm install -g @chunkdash/crossdesk-cli@latest
+npm install -g ./chunkdash-crossdesk-cli-VERSION.tgz ./chunkdash-crossdesk-cli-PLATFORM-VERSION.tgz
 crossdesk-cli doctor --json
-crossdesk-cli 123456789
+crossdesk-cli 123456789 --server relay.example.org
 ```
 
-`123456789` をホストの 9 桁のデバイス ID に置き換え、非表示のプロンプトでパスワードを入力します。接続は読み取り専用かつミュートのモードで始まります。`doctor` は接続せずにローカル環境を確認します。更新するには、もう一度 `npm install -g @chunkdash/crossdesk-cli@latest` を実行します。
-
-グローバルにインストールせずに `npx` を使うこともできます。初回の実行時に、対応するプラットフォームのパッケージがダウンロードされます。
-
-```sh
-npx @chunkdash/crossdesk-cli@latest doctor --json
-npx @chunkdash/crossdesk-cli@latest 123456789
-```
-
-メインの `@chunkdash/crossdesk-cli` パッケージは、npm の optional dependencies を有効にしてインストールしてください。`--omit=optional` は付けないでください。プラットフォームのパッケージだけをインストールしても、`crossdesk-cli` コマンドは登録されません。プラットフォームの要件、古いパッケージからの移行、トラブルシューティングについては [npm 配布ガイド](apps/cli/docs/npm-distribution.md)（中国語）を参照してください。
+ホスト名を自前のシグナリングサーバーの名前に、ID をホストの 9 桁のデバイス ID に置き換えます。プロンプトでパスワードを入力してください。更新時は、このブランチの新しいビルドから両方のパッケージをインストールします。
 
 ### 日常的な操作
 
@@ -257,10 +249,10 @@ npx @chunkdash/crossdesk-cli@latest 123456789
 
 ```sh
 # Character graphics in a standard terminal
-crossdesk-cli 123456789 --renderer ansi
+crossdesk-cli 123456789 --server relay.example.org --renderer ansi
 
 # Pixel graphics in a terminal supporting the Kitty graphics protocol
-crossdesk-cli 123456789 --renderer kitty
+crossdesk-cli 123456789 --server relay.example.org --renderer kitty
 ```
 
 CLI はデバイス ID で接続します。IP 直接接続、音声の再生、ファイル転送、クリップボードの同期、信頼済みデバイスの制限が有効なホストには、現在対応していません。ホストには CrossDesk と利用可能なデスクトップセッションが必要です。セルフホストのサーバーは CLI での接続に対応している必要があります。
@@ -282,7 +274,7 @@ CLI はデバイス ID で接続します。IP 直接接続、音声の再生、
 | Codex デスクトップ | [Codex のセットアップ](apps/mcp/README.md#install-codex)（中国語）: MCP サーバーを登録します。追加のプラグインは不要です | Agent が右側の内蔵ブラウザを開きます |
 | DeepSeek Harness デスクトップ（DSH） | [DSH のセットアップ](apps/mcp/README.md#install-dsh)（中国語）: プラットフォーム用のプラグインパッケージを 1 つインストールします。MCP は自動で登録されます | プラグインが現在のチャットのブラウザサイドバーを自動で開きます |
 
-1. [ローカルコンピューター用のプラットフォームパッケージをダウンロード](apps/mcp/README.md#install-package) し、上の表にあるお使いのアプリ向けのガイドに従います。
+1. [このブランチの CLI ワークフロー](https://github.com/vshia98/crossdesk/actions/workflows/build-cli.yml?query=branch%3Afix%2Freview-regressions)から対応する `crossdesk-mcp-<platform>` を入手して、上のガイドに沿ってインストールします。
 2. Agent に CrossDesk を開くよう依頼します。ローカルの監視パネルでデバイスを選んでパスワードを入力し、表示のみまたは操作のアクセスを許可します。パスワードの保存と、今後の自動接続の許可は別々に選択します。
 3. Agent はスクリーンショット、キーボードとマウスの操作、構造化されたデスクトップツールを使用します。ライブで見守る、Agent を一時停止する、手動で引き継ぐ、切断する、といったことができます。
 
@@ -296,7 +288,7 @@ CLI はデバイス ID で接続します。IP 直接接続、音声の再生、
 
 ### iOS / iPadOS
 
-ネイティブの操作側クライアントを [App Store](https://apps.apple.com/app/id6828859211) からインストールします。タッチと仮想マウス、複数のモニター、リモート音声、ファイル転送、テキストのクリップボードに対応しています。フローティングメニューの **クリップボード** をタップすると、ローカルのテキストを 1 回あたり最大 128 KiB まで送信できます。ビデオ設定では、対応しているリモートディスプレイの解像度を変更でき、確定した選択は記憶されます。iPhone と iPad は現在リモートホストとしては動作できません。アプリ内の更新確認は App Store に誘導されます。
+このブランチのネイティブクライアントをビルドして署名し、iPhone または iPad にインストールします。タッチと仮想マウス、複数のモニター、リモート音声、ファイル転送、テキストのクリップボードに対応しています。フローティングメニューの **クリップボード** をタップすると、ローカルのテキストを 1 回あたり最大 128 KiB まで送信できます。ビデオ設定では、対応しているリモートディスプレイの解像度を変更でき、確定した選択は記憶されます。iPhone と iPad は現在リモートホストとしては動作できません。更新通知は、このフォークの該当する GitHub Release を開きます。
 
 [ユーザーガイド](docs/USER_GUIDE_EN.md#ios) · [ビルドと署名](apps/ios/README.md)
 
@@ -381,7 +373,7 @@ CrossDesk は [GPL-3.0-only](LICENSE) のもとでライセンスされていま
 
 ### コード署名ポリシー
 
-CrossDesk は、このリポジトリからビルドされた公式の Windows リリースの署名に SignPath.io を使用しています。
+上流の CrossDesk プロジェクトは、公式の Windows リリースに SignPath.io で署名しています。
 
 **無料のコード署名は [SignPath.io](https://signpath.io/) により提供され、証明書は [SignPath Foundation](https://signpath.org/) が発行しています。**
 

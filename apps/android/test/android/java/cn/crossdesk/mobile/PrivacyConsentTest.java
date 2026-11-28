@@ -60,6 +60,20 @@ public class PrivacyConsentTest {
         Dialog dialog=notice(activity);action(dialog,"我已阅读并同意《隐私政策》").performClick();action(dialog,"同意并继续").performClick();
     }
 
+    @Test public void retiredSignalingServerIsNeverStartedAfterUpgrade() {
+        // Exercise preference migration with consent off, so a regression cannot open a socket.
+        assertFalse(NativeSession.allowedSignalHost("Api.CrossDesk.CN."));
+        assertFalse(NativeSession.allowedSignalHost("crossdesk.cn"));
+        assertTrue(NativeSession.allowedSignalHost("127.0.0.1"));
+        assertEquals("", NativeSession.directEndpoint("Api.CrossDesk.CN.:52888"));
+        assertEquals("127.0.0.1:52888", NativeSession.directEndpoint("127.0.0.1"));
+        for (String stored : new String[]{"", "Api.CrossDesk.CN."}) {
+            preferences.edit().putBoolean("networkConsent",false).putString("host",stored).commit();
+            try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+                scenario.onActivity(activity->{assertEquals("",field(activity,"host"));assertNull(field(activity,"signaling"));});
+            }
+        }
+    }
     @Test public void coldLaunchWithExistingIdentityRequiresExplicitAgreementBeforeNetworking() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         SharedPreferences identities=context.getSharedPreferences("identities",Context.MODE_PRIVATE);

@@ -387,3 +387,7 @@
 "输入 IP 或域名，可指定端口" = "IP oder Hostnamen eingeben, optional mit Port";
 "请输入有效的 IP 或域名" = "Gültige IP oder gültigen Hostnamen eingeben";
 "请检查同一局域网、本地名称解析和本地网络权限" = "Lokales Netz, lokale Namensauflösung und Netzwerkrechte prüfen";
+"仅 IP 直连" = "Nur direkte IP-Verbindung";
+"设备 ID 连接需要设置自建服务器" = "Für Verbindungen per Geräte-ID einen eigenen Server einrichten";
+"请输入自建服务器地址" = "Adresse des eigenen Servers eingeben";
+"暂无可用更新" = "Keine Aktualisierung verfügbar";

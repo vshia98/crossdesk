@@ -387,3 +387,7 @@
 "输入 IP 或域名，可指定端口" = "IP veya ana makine adı ve isteğe bağlı bağlantı noktası girin";
 "请输入有效的 IP 或域名" = "Geçerli bir IP veya ana makine adı girin";
 "请检查同一局域网、本地名称解析和本地网络权限" = "Yerel ağı, yerel ad çözümlemesini ve ağ izinlerini denetleyin";
+"仅 IP 直连" = "Yalnızca doğrudan IP";
+"设备 ID 连接需要设置自建服务器" = "Cihaz kimliğiyle bağlanmak için kendi sunucunuzu ayarlayın";
+"请输入自建服务器地址" = "Kendi sunucunuzun adresini girin";
+"暂无可用更新" = "Güncelleme yok";

@@ -14,6 +14,7 @@ import { z } from "zod";
 import {
   alias,
   host,
+  storedHost,
   mode,
   panel,
   videoOptions,
@@ -27,7 +28,7 @@ import {
 const deviceSchema = z.strictObject({
   alias,
   device_id: z.string().regex(/^\d{9}$/),
-  server: host,
+  server: storedHost,
   port: z.int().min(1).max(65535),
   authorization: mode.optional(),
   credential: z.enum(["keyring", "environment"]).optional(),
@@ -43,7 +44,8 @@ const configSchema = z.strictObject({
   version: z.literal(1),
   panel: panel.default("auto"),
   video: videoOptions.prefault({}),
-  server: host.default("api.crossdesk.cn"),
+  server: z.union([storedHost, z.literal("")]).default("").transform(value =>
+    host.safeParse(value).success ? value : ""),
   port: z.int().min(1).max(65535).default(9099),
   devices: z.array(deviceSchema).max(256),
 });
@@ -72,7 +74,7 @@ export class DeviceStore {
     }
   }
   async list(): Promise<Data[]> {
-    return (await this.config()).devices.map((d) => ({
+    return (await this.config()).devices.filter(d => host.safeParse(d.server).success).map((d) => ({
       device_alias: d.alias,
       device_id: d.device_id,
       server: d.server,
@@ -85,6 +87,7 @@ export class DeviceStore {
   async device(name: string): Promise<Device> {
     const d = (await this.config()).devices.find((d) => d.alias === name);
     if (!d) throw new Failure("DEVICE_NOT_FOUND");
+    if (!host.safeParse(d.server).success) throw new Failure("SELF_HOSTED_SERVER_REQUIRED");
     return d;
   }
   private account(d: Device, purpose: "connection" | "unlock") {
@@ -122,6 +125,7 @@ export class DeviceStore {
     throw new Failure(purpose === "unlock" ? "UNLOCK_CREDENTIAL_REQUIRED" : "AUTH_REQUIRED");
   }
   async save(d: Device, password?: string, unlockSecret?: string, update: "device" | "unlock" = "device") {
+    parse(host, d.server);
     parse(deviceSchema, d);
     if (unlockSecret !== undefined) parse(unlockPassword, unlockSecret);
     const lock = await this.lock("config");

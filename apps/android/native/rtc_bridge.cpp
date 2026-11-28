@@ -5,6 +5,8 @@
 #include <minirtc.h>
 #include <remote_action.h>
 #include <app_version.h>
+#include <network_endpoint_policy.h>
+#include <github_release.h>
 #include <stream_names.h>
 #include <display_stream_id.h>
 #include <nlohmann/json.hpp>
@@ -332,28 +334,25 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nValidAppVersion)(
   return version && env->GetStringUTFLength(version) < 64 &&
          crossdesk::IsValidAppVersion(String(env, version));
 }
-extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nHasAppUpdate)(
-    JNIEnv* env, jclass, jstring version, jbyteArray release_json) {
-  if (!release_json) return false;
-  const auto size = env->GetArrayLength(release_json);
-  if (size <= 0 || size > 256 * 1024) return false;
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_METHOD(nCheckRelease)(
+    JNIEnv* env, jclass, jstring version, jbyteArray releases, jstring platform) {
+  if (!version || !releases || !platform) return nullptr;
+  const auto size = env->GetArrayLength(releases);
+  if (size <= 0 || size > 8 * 1024 * 1024) return nullptr;
   std::string data(size, '\0');
-  env->GetByteArrayRegion(release_json, 0, size, reinterpret_cast<jbyte*>(data.data()));
-  if (env->ExceptionCheck()) return false;
-  const auto latest = crossdesk::ParseVersionInfoJSON(data);
-  return latest && crossdesk::AvailableAppUpdate(String(env, version), *latest).has_value();
-}
-extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nCheckMobileUpdate)(
-    JNIEnv* env, jclass, jstring version, jbyteArray release_json) {
-  if (!version || !release_json) return nullptr;
-  const auto size = env->GetArrayLength(release_json);
-  if (size <= 0 || size > 256 * 1024) return nullptr;
-  std::string data(size, '\0');
-  env->GetByteArrayRegion(release_json, 0, size, reinterpret_cast<jbyte*>(data.data()));
+  env->GetByteArrayRegion(releases, 0, size, reinterpret_cast<jbyte*>(data.data()));
   if (env->ExceptionCheck()) return nullptr;
-  const auto result = crossdesk::CheckPlatformAppUpdate(
-      String(env, version), data, "android-arm64");
-  return result ? env->NewStringUTF(result->c_str()) : nullptr;
+  const auto update = github_release::Check(data, String(env, version), String(env, platform));
+  if (!update) return nullptr;
+  auto result = env->NewObjectArray(2, env->FindClass("java/lang/String"), nullptr);
+  if (result) {
+    env->SetObjectArrayElement(result, 0, env->NewStringUTF(update->version.c_str()));
+    env->SetObjectArrayElement(result, 1, env->NewStringUTF(update->page_url.c_str()));
+  }
+  return result;
+}
+extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(allowedSignalHost)(JNIEnv* env, jclass, jstring host) {
+  return host && crossdesk::IsAllowedNetworkHost(String(env, host));
 }
 extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     JNIEnv* env, jclass, jobject owner, jstring host, jint port, jstring identity,
@@ -367,6 +366,9 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     s->frame_method = env->GetMethodID(cls, "onNativeVideoFrame", "(JDII)V");
     env->DeleteLocalRef(cls);
     s->host = String(env, host); s->port = port;
+    if (!(controller_only && s->host.empty()) &&
+        (!IsAllowedNetworkHost(s->host) || s->host.size() >= sizeof(MiniRtcParams::signal_server_ip) ||
+         port < 1 || port > 65535)) return 0;
     s->identity_login = String(env, identity); s->log_path = String(env, log_path);
     auto seed = String(env, trust_key);
     struct Clean { std::string& value; ~Clean() { mobile_controller::DeviceTrustIdentity::ClearSecret(value); } } clean{seed};
@@ -418,7 +420,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
           s->Event(2, {{"status", status}, {"detail", detail}});
         });
   }
-  if (MiniRtcInit(s->controller) != 0) return false;
+  if (s->host.empty() || MiniRtcInit(s->controller) != 0) return false;
   const auto join = s->remote + "@" + String(env, password);
   return MiniRtcJoinConnection(s->controller, join.c_str()) == 0;
 }

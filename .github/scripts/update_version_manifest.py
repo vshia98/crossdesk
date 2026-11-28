@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge a release's server downloads into the shared version.json."""
+"""Generate version.json from a GitHub Release and its packaged assets."""
 
 import argparse
 import datetime
@@ -12,7 +12,6 @@ import subprocess
 import tempfile
 
 
-DOWNLOAD_BASE = "https://downloads.crossdesk.cn/"
 ARTIFACTS = {
     "windows-x64": ("win-x64", "exe"),
     "windows-x64-portable": ("win-x64-portable", "zip"),
@@ -95,7 +94,12 @@ def release_order(metadata):
     return numbers + (0,) * (4 - len(numbers)) + (patch,)
 
 
-def artifact_downloads(directory):
+def artifact_downloads(directory, repository, tag):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        raise ValueError("Invalid GitHub repository")
+    if not re.fullmatch(r"(?:android-|ios-)?v[0-9]+(?:\.[0-9]+){1,3}(?:-[0-9]+)*", tag):
+        raise ValueError("Invalid GitHub release tag")
+    download_base = f"https://github.com/{repository}/releases/download/{tag}/"
     downloads = {}
     private_key = os.environ.get("CROSSDESK_UPDATE_PRIVATE_KEY", "")
     public_key = os.environ.get("CROSSDESK_UPDATE_PUBLIC_KEY", "")
@@ -115,7 +119,7 @@ def artifact_downloads(directory):
                 # Older releases may retain their unsigned APK after adding a signed one.
                 if "-unsigned-" in path.name:
                     continue
-            downloads[key] = {"url": DOWNLOAD_BASE + path.name, "filename": path.name,
+            downloads[key] = {"url": download_base + path.name, "filename": path.name,
                               "version": metadata["version"], "releaseDate": metadata["releaseDate"]}
             with path.open("rb") as artifact:
                 hasher = hashlib.sha256()
@@ -126,7 +130,7 @@ def artifact_downloads(directory):
             if private_key and key.startswith(("windows-", "macos-", "linux-")) and "portable" not in key:
                 payload = json.dumps({
                     "schema": 1, "platform": key, "version": metadata["version"],
-                    "url": DOWNLOAD_BASE + path.name, "filename": path.name,
+                    "url": download_base + path.name, "filename": path.name,
                     "size": path.stat().st_size, "sha256": digest,
                 }, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
                 downloads[key]["update"] = sign_update(payload, private_key, public_key)
@@ -187,7 +191,8 @@ def merge_release(current, tag, name, notes, downloads, published_date=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--current", required=True, type=Path)
+    parser.add_argument("--current", type=Path)
+    parser.add_argument("--repository", default=os.environ.get("GITHUB_REPOSITORY", "vshia98/crossdesk"))
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--artifacts", required=True, type=Path)
     parser.add_argument("--tag")
@@ -206,9 +211,9 @@ def main():
             parser.error("Supply --release-json or --tag, --name and --notes")
         tag, name, notes = args.tag, args.name, args.notes.read_text()
         published_date = None
-    current_text = args.current.read_text()
+    current_text = args.current.read_text() if args.current else '{"downloads": {}}'
     current = json.loads(current_text)
-    downloads = artifact_downloads(args.artifacts)
+    downloads = artifact_downloads(args.artifacts, args.repository, tag)
     result = merge_release(current, tag, name, notes, downloads, published_date)
     if result == current:
         args.output.write_text(current_text)

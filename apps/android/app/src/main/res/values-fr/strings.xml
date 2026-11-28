@@ -411,4 +411,7 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"Saisissez une IP ou un nom d’hôte avec un port facultatif"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Saisissez une IP ou un nom d’hôte valide"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Vérifiez le réseau local, la résolution locale et les autorisations réseau"</string>
+    <string name="text_8dabb8666dac66d2" formatted="false">"Connexion IP directe uniquement"</string>
+    <string name="text_df561a8568eec2d5" formatted="false">"Configurez votre propre serveur pour vous connecter par identifiant d’appareil"</string>
+    <string name="text_0da8bcaff3326822" formatted="false">"Saisissez l’adresse de votre propre serveur"</string>
 </resources>

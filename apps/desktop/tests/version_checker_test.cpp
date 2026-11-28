@@ -1,4 +1,6 @@
 #include "version_checker.h"
+#include "github_release_http.h"
+#include "updater/update_core.h"
 
 #include <nlohmann/json.hpp>
 #include <iostream>
@@ -156,6 +158,28 @@ int main() {
       crossdesk::CheckPlatformAppUpdate("1.6.0-2",
           R"({"downloads":{"android-arm64":{"version":"1.6.0","patch":3}}})",
           "android-arm64") == "1.6.0-3", true);
+
+  const std::string filename = "crossdesk-win-x64-v1.2.3.exe";
+  const std::string url = "https://github.com/vshia98/crossdesk/releases/download/v1.2.3/" + filename;
+  nlohmann::json payload{{"version", "1.2.3"}, {"platform", "windows-x64"},
+                         {"filename", filename}, {"url", url}};
+  nlohmann::json manifest;
+  auto& asset = manifest["downloads"]["windows-x64"];
+  asset = {{"version", "1.2.3"}, {"filename", filename}, {"url", url},
+           {"update", {{"payload", payload.dump()}, {"signature", "unverified-test-input"}}}};
+  auto envelope = [&] { return crossdesk::updater::SignedDownload(manifest.dump(), "windows-x64", "1.2.3", url); };
+  ok &= ExpectEqual("select original envelope for signature verification", envelope() == asset["update"].dump(), true);
+  payload["url"] = "https://downloads.crossdesk.cn/" + filename;
+  asset["update"]["payload"] = payload.dump();
+  ok &= ExpectEqual("reject changed signed payload origin", envelope().empty(), true);
+  asset["url"] = "https://downloads.crossdesk.cn/" + filename;
+  ok &= ExpectEqual("reject legacy manifest origin", envelope().empty(), true);
+  ok &= ExpectEqual("allow GitHub release CDN", crossdesk::github_http::AllowedAssetRedirect(
+      "https://release-assets.githubusercontent.com/x?sig=1"), true);
+  for (const auto* redirect : {"https://downloads.crossdesk.cn/asset", "https://release-assets.githubusercontent.com.evil.test/x",
+                               "https://release-assets.githubusercontent.com@api.crossdesk.cn/x",
+                               "http://release-assets.githubusercontent.com/x"})
+    ok &= ExpectEqual("reject external GitHub asset redirect", crossdesk::github_http::AllowedAssetRedirect(redirect), false);
 
   return ok ? 0 : 1;
 }

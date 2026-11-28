@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
@@ -57,11 +58,14 @@ export const videoOptions = z.strictObject({
   decoder: z.enum(["auto", "software"]).default("auto"),
 });
 export type VideoOptions = z.infer<typeof videoOptions>;
-export const host = z
-  .string()
-  .min(1)
-  .max(253)
-  .regex(/^[a-zA-Z0-9.:-]+$/);
+export const storedHost = z.string().min(1).max(254);
+export const host = storedHost.refine((value) => {
+  if (isIP(value)) return true;
+  const name = value.toLowerCase().replace(/\.$/, "");
+  return name !== "crossdesk.cn" && !name.endsWith(".crossdesk.cn") &&
+    name.length <= 253 && name.split(".").every((label) =>
+      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+});
 export const point = z.strictObject({
   x: z.number().finite().min(0).max(8192),
   y: z.number().finite().min(0).max(8192),

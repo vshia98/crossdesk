@@ -53,7 +53,7 @@ root.innerHTML = `
           <div id="saved-unlock-field" hidden><label for="saved-unlock-password">系统锁屏密码</label><input id="saved-unlock-password" type="password" autocomplete="off" maxlength="256"></div>
         </details>
         <details id="advanced"><summary>高级设置</summary>
-          <label for="server">服务器</label><input id="server" value="api.crossdesk.cn" autocomplete="off">
+          <label for="server">服务器</label><input id="server" placeholder="自建信令服务器" required autocomplete="off">
           <div class="row"><div><label for="port">端口</label><input id="port" type="number" min="1" max="65535" value="9099"></div><div><label for="display">显示器索引</label><input id="display" type="number" min="0" max="63" value="0"></div></div>
         </details>
       </fieldset>
@@ -155,6 +155,7 @@ const messages: Record<string, string> = {
   VIDEO_INVALID: "视频格式发生变化，请重新加载画面。",
   VIDEO_LIMIT: "观看面板数量已达上限，请关闭其他面板。",
   AUTH_FAILED: "访问密码错误，请重新输入。",
+  SELF_HOSTED_SERVER_REQUIRED: "请填写自建信令服务器的地址。",
   AUTH_REQUIRED: "请输入访问密码，或在本机 setup 中配置凭据。",
   CONNECTION_FAILED: "连接失败，请检查设备是否在线及服务器设置。",
   CONNECTION_TIMEOUT: "等待远端画面超时，请检查远端状态后重试。",

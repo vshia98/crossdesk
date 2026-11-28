@@ -19,6 +19,8 @@
 
 #include <display_stream_id.h>
 #include <app_version.h>
+#include <network_endpoint_policy.h>
+#include <github_release.h>
 #include <file_transfer_format.h>
 #include <remote_action.h>
 #include <stream_names.h>
@@ -579,14 +581,23 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   } catch (const std::exception&) { return nil; }
 }
 
-+ (nullable NSString *)availableUpdateForAppVersion:(NSString *)appVersion
-                                       releaseJSON:(NSData *)releaseJSON {
-  const auto latest = crossdesk::ParseVersionInfoJSON(std::string_view(
-      static_cast<const char *>(releaseJSON.bytes), releaseJSON.length));
-  if (!latest) return nil;
-  const auto update = crossdesk::AvailableAppUpdate(appVersion.UTF8String ?: "",
-                                                   *latest);
-  return update ? [NSString stringWithUTF8String:update->c_str()] : nil;
++ (nullable NSDictionary<NSString *, NSString *> *)checkReleaseForInstalled:(NSString *)installed
+                                                                    releases:(NSData *)releases
+                                                                    platform:(NSString *)platform {
+  if (!releases.length || releases.length > 8 * 1024 * 1024) return nil;
+  const auto update = crossdesk::github_release::Check(
+      {static_cast<const char*>(releases.bytes), releases.length}, installed.UTF8String ?: "",
+      platform.UTF8String ?: "");
+  if (!update) return nil;
+  return @{@"version": [NSString stringWithUTF8String:update->version.c_str()],
+           @"url": [NSString stringWithUTF8String:update->page_url.c_str()]};
+}
++ (BOOL)isAllowedSignalAddress:(NSString *)address {
+  const size_t size = [address lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+  MiniRtcSignalServerAddress parsed{};
+  return size > 0 && size < sizeof(MiniRtcParams::signal_server_ip) &&
+         MiniRtcParseSignalServerAddress(address.UTF8String, size, &parsed) == 0 &&
+         crossdesk::IsAllowedNetworkHost(parsed.host);
 }
 
 - (instancetype)init {
@@ -650,7 +661,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                                 NSCharacterSet.whitespaceAndNewlineCharacterSet];
   const char *host_c_string = trimmed.UTF8String;
   const std::string host_value = host_c_string ? host_c_string : "";
-  if (host_value.empty() || signalPort <= 0) return;
+  const bool direct_only = trimmed.length == 0 && signalPort == 0;
+  if (!direct_only && (signalPort < 1 || signalPort > 65535 ||
+                       ![CrossDeskRTCBridge isAllowedSignalAddress:trimmed])) return;
 
   NSString *cache = NSSearchPathForDirectoriesInDomains(
                         NSCachesDirectory, NSUserDomainMask, YES)
@@ -669,7 +682,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (networking_generation != self->_networkingGeneration.load()) return;
     const bool unchanged = self->_state->signal_host == host_value &&
                            self->_state->signal_port == signalPort &&
-                           self->_state->identity_peer != nullptr;
+                           (direct_only ? self->_state->trust != nullptr
+                                        : self->_state->identity_peer != nullptr);
     const OSStatus migration_status = MigrateLegacyIdentityCredentials();
     [self reportIdentityStorageStatus:migration_status];
     if (unchanged) {
@@ -700,6 +714,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       return;
     }
 
+    if (direct_only) return;  // Direct sessions use the local pairing key without signaling.
     NSString *cached = nil;
     OSStatus load_status = LoadIdentityCredential(
         IdentityCredentialAccount(trimmed, signalPort), &cached);

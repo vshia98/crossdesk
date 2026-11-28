@@ -2,6 +2,12 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const ts=require(process.argv[2]),root=process.argv[3], exports_={};
 const textExports={};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'AnnouncementText.ets'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:textExports});
+const releasesURL='https://api.github.com/repos/vshia98/crossdesk/releases?per_page=100', requests=[];
+let finishRequest, destroyed=0;
+const http={RequestMethod:{GET:'GET'},HttpDataType:{STRING:'STRING'},createHttp:()=>({
+  request:(url,opts)=>new Promise(resolve=>{requests.push({url,opts});finishRequest=resolve;}),
+  destroy:()=>destroyed++
+})};
 let agentResolve, startResolve, pipResolve, creating=0, activeTasks=0, calls=[], ended=[], releases=0;
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 const pip={setAutoStartEnabled:v=>calls.push(['auto',v]),on:(type,fn)=>pip[type]=fn,updatePiPControlStatus:(t,s)=>calls.push(['mute',s]),
@@ -16,7 +22,9 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'MobilePlat
     if(name==='@kit.AbilityKit')return {wantAgent:{OperationType:{START_ABILITY:1},WantAgentFlags:{UPDATE_PRESENT_FLAG:1},getWantAgent:()=>new Promise(r=>agentResolve=r)}};
     if(name==='@kit.BackgroundTasksKit')return {backgroundTaskManager:background};
     if(name==='@kit.CoreFileKit')return {picker:{},fileIo:{},fileUri:{}};
-    if(name==='@kit.NetworkKit')return {http:{}};
+    if(name==='@kit.ArkTS')return {url: {URL}};
+    if(name==='libcrossdesk.so')return {default:{mobileReleaseListURL:releasesURL, mobileAllowedHost: host => host === 'example.org'}};
+    if(name==='@kit.NetworkKit')return {http};
     if(name==='@kit.ArkUI')return {display:{getDefaultDisplaySync:()=>({densityPixels:1})},window:{Orientation:{PORTRAIT:1,AUTO_ROTATION:2},
       getLastWindow:async()=>({setWindowKeepScreenOn:async()=>{},getWindowProperties:()=>({windowRect:{width:360}}),setPreferredOrientation:async()=>{}})},
       PiPWindow:{PiPTemplateType:{VIDEO_LIVE:1},VideoLiveControlGroup:{MUTE_SWITCH:402},PiPControlType:{MUTE_SWITCH:8},PiPControlStatus:{PAUSE:0,PLAY:1},
@@ -24,7 +32,19 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'MobilePlat
     throw Error(name);
   }});
 (async()=>{
-  const p=new exports_.MobilePlatform({abilityInfo:{name:'Entry',bundleName:'test'}},r=>ended.push(r),()=>releases++,()=>{});
+  const links = [];
+  const p=new exports_.MobilePlatform({abilityInfo:{name:'Entry',bundleName:'test'}, startAbility: async want => links.push(want.uri)},r=>ended.push(r),()=>releases++,()=>{});
+  p.openLink('https://ignored@VERSION.CrossDesk.CN.:443/version.json');
+  p.openLink('https://%63rossdesk.cn/');
+  p.openLink('https://example.org/crossdesk.cn');
+  assert.deepEqual(links, ['https://example.org/crossdesk.cn']);
+  const firstRequest = p.version(), same = p.version();
+  assert.equal(requests.length,1); assert.equal(requests[0].url,releasesURL);
+  assert.equal(requests[0].opts.method,'GET'); assert.equal(requests[0].opts.header.Authorization, undefined);
+  finishRequest({responseCode:200,result:'[]'}); assert.equal(await firstRequest,'[]'); assert.equal(await same,'[]');
+  assert.equal(await p.version(),'[]'); assert.equal(requests.length,1);
+  const refresh=p.version(true); assert.equal(requests.length,2); p.cancelRequests();
+  finishRequest({responseCode:200,result:'stale'}); assert.equal(await refresh,undefined); assert.equal(destroyed,2);
   const first=p.connected();await flush();agentResolve({});await flush();
   // Disconnect during system start, then reconnect before it resolves.
   p.disconnect();const second=p.connected();await flush();assert.equal(calls.filter(c=>c[0]==='start').length,1);

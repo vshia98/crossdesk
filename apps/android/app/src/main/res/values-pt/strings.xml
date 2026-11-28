@@ -411,4 +411,7 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"Digite um IP ou nome do host e uma porta opcional"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Digite um IP ou nome do host válido"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Verifique a rede local, a resolução de nomes e as permissões de rede"</string>
+    <string name="text_8dabb8666dac66d2" formatted="false">"Somente conexão IP direta"</string>
+    <string name="text_df561a8568eec2d5" formatted="false">"Configure seu próprio servidor para conectar pelo ID do dispositivo"</string>
+    <string name="text_0da8bcaff3326822" formatted="false">"Digite o endereço do seu próprio servidor"</string>
 </resources>

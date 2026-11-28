@@ -411,4 +411,7 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"Введите IP или имя узла, при желании с портом"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Введите корректный IP или имя узла"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Проверьте локальную сеть, разрешение локальных имён и права доступа"</string>
+    <string name="text_8dabb8666dac66d2" formatted="false">"Только прямое IP-подключение"</string>
+    <string name="text_df561a8568eec2d5" formatted="false">"Для подключения по ID устройства настройте собственный сервер"</string>
+    <string name="text_0da8bcaff3326822" formatted="false">"Введите адрес собственного сервера"</string>
 </resources>

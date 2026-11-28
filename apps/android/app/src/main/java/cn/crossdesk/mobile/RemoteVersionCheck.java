@@ -12,7 +12,7 @@ import javax.net.ssl.HttpsURLConnection;
 /** One check per desktop session. State and completion callbacks run on main. */
 final class RemoteVersionCheck {
     static final String NOTICE = "被控端版本过低，请升级到最新版本。";
-    static final String RELEASE_URL = "https://version.crossdesk.cn/version.json";
+    static final String RELEASE_URL = "https://api.github.com/repos/vshia98/crossdesk/releases?per_page=100";
     interface Cancellation { void cancel(); }
     interface Fetcher { Cancellation fetch(Consumer<byte[]> completion); }
 
@@ -49,7 +49,8 @@ final class RemoteVersionCheck {
         request = fetcher.fetch(data -> {
             if (generation != currentGeneration || !connected) return;
             request = null;
-            if (data != null && NativeSession.nHasAppUpdate(currentVersion, data)) notify.run();
+            String[] update = data == null ? null : NativeSession.nCheckRelease(currentVersion, data, "desktop");
+            if (update != null && !update[0].isEmpty()) notify.run();
         });
     }
 
@@ -62,7 +63,7 @@ final class RemoteVersionCheck {
     }
 
     static final class ReleaseRequest implements Cancellation, Runnable {
-        private static final int MAX_BYTES = 256 * 1024;
+        private static final int MAX_BYTES = 8 * 1024 * 1024;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Consumer<byte[]> completion;
         private final Runnable timeout = () -> finish(null);
@@ -92,6 +93,8 @@ final class RemoteVersionCheck {
                 opened.setConnectTimeout(5000);
                 opened.setReadTimeout(10000);
                 opened.setUseCaches(false);
+                opened.setRequestProperty("Accept", "application/vnd.github+json");
+                opened.setRequestProperty("User-Agent", "CrossDesk-Update-Check");
                 opened.setInstanceFollowRedirects(false);
                 if (opened.getResponseCode() == 200 && opened.getContentLengthLong() <= MAX_BYTES) {
                     try (InputStream input = opened.getInputStream();

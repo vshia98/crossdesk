@@ -1,8 +1,21 @@
 #include <napi/native_api.h>
 #include "mobile_session.h"
 #include <string>
+#include <utility>
 
 namespace {
+napi_value AllowedHost(napi_env env, napi_callback_info info) {
+  napi_value argument, result;
+  size_t count = 1, size = 0;
+  char host[256];
+  const bool allowed =
+      napi_get_cb_info(env, info, &count, &argument, nullptr, nullptr) == napi_ok && count == 1 &&
+      napi_get_value_string_utf8(env, argument, nullptr, 0, &size) == napi_ok && size < sizeof(host) &&
+      napi_get_value_string_utf8(env, argument, host, sizeof(host), &size) == napi_ok &&
+      crossdesk::harmony::MobileAllowedHost(std::string(host, size));
+  napi_get_boolean(env, allowed, &result);
+  return result;
+}
 napi_value DirectEndpoint(napi_env env, napi_callback_info info) {
   napi_value args[2], result;
   size_t count = 2, size = 0;
@@ -70,6 +83,31 @@ napi_value Command(napi_env env, napi_callback_info info) {
   crossdesk::harmony::MobileCommand(value);
   napi_value result; napi_get_undefined(env, &result); return result;
 }
+napi_value CheckRelease(napi_env env, napi_callback_info info) {
+  size_t count = 4;
+  napi_value args[4], result;
+  bool local;
+  uint32_t request;
+  if (napi_get_cb_info(env, info, &count, args, nullptr, nullptr) != napi_ok || count != 4 ||
+      napi_get_value_bool(env, args[2], &local) != napi_ok ||
+      napi_get_value_uint32(env, args[3], &request) != napi_ok) {
+    napi_throw_type_error(env, nullptr, "Expected release list, version, platform and request ID");
+    return nullptr;
+  }
+  std::string fields[2];
+  const size_t limits[] = {16 * 1024 * 1024, 256};
+  for (size_t i = 0; i < 2; ++i) {
+    size_t size = 0;
+    if (napi_get_value_string_utf8(env, args[i], nullptr, 0, &size) != napi_ok || size > limits[i]) {
+      napi_throw_type_error(env, nullptr, "Invalid release data"); return nullptr;
+    }
+    fields[i].resize(size + 1);
+    napi_get_value_string_utf8(env, args[i], fields[i].data(), fields[i].size(), &size);
+    fields[i].resize(size);
+  }
+  crossdesk::harmony::MobileCheckRelease(std::move(fields[0]), std::move(fields[1]), local, request);
+  napi_get_undefined(env, &result); return result;
+}
 napi_value Poll(napi_env env, napi_callback_info) {
   const std::string data = crossdesk::harmony::MobilePoll();
   napi_value result;
@@ -77,11 +115,16 @@ napi_value Poll(napi_env env, napi_callback_info) {
 }
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
+    {"mobileCheckRelease", nullptr, CheckRelease, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"mobileAllowedHost", nullptr, AllowedHost, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileDirectEndpoint", nullptr, DirectEndpoint, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileGenerateTrustKey", nullptr, TrustKey, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileTrustInfo", nullptr, TrustInfo, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileCommand", nullptr, Command, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobilePoll", nullptr, Poll, nullptr, nullptr, nullptr, napi_default, nullptr}};
+  napi_value release_url;
+  napi_create_string_utf8(env, crossdesk::harmony::MobileReleaseListURL(), NAPI_AUTO_LENGTH, &release_url);
+  napi_set_named_property(env, exports, "mobileReleaseListURL", release_url);
   napi_define_properties(env, exports, sizeof(properties) / sizeof(properties[0]), properties);
   napi_add_env_cleanup_hook(env, [](void*) {
     crossdesk::harmony::MobileShutdown();

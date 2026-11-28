@@ -411,4 +411,7 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"输入 IP 或域名，可指定端口"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"请输入有效的 IP 或域名"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"请检查同一局域网、本地名称解析和本地网络权限"</string>
+    <string name="text_8dabb8666dac66d2" formatted="false">"仅 IP 直连"</string>
+    <string name="text_df561a8568eec2d5" formatted="false">"设备 ID 连接需要设置自建服务器"</string>
+    <string name="text_0da8bcaff3326822" formatted="false">"请输入自建服务器地址"</string>
 </resources>

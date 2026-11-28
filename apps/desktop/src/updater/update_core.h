@@ -33,9 +33,8 @@ Artifact VerifyEnvelope(const std::string& envelope, const std::string& public_k
 std::string PublicKey();
 std::string BuildVersion();
 std::string PlatformKey(const fs::path& executable, bool portable = false);
-std::string DownloadUrl(const std::string& manifest, const std::string& platform,
-                        const std::string& version);
-std::string SignedDownload(const std::string& manifest, const std::string& platform);
+std::string SignedDownload(const std::string& manifest, const std::string& platform,
+                           const std::string& version, const std::string& asset_url);
 std::string Sha256(const std::string& value);
 void VerifyPackage(const fs::path& file, const Artifact& artifact);
 void CopyPackage(const fs::path& source, const fs::path& destination, const Artifact& artifact);

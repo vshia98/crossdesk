@@ -7,6 +7,7 @@
 #ifndef _MOBILE_SESSION_H_
 #define _MOBILE_SESSION_H_
 
+#include <cstdint>
 #include <string>
 
 namespace crossdesk::harmony {
@@ -15,6 +16,10 @@ namespace crossdesk::harmony {
 // Mobile uses an identity-only signaling peer and can never accept a guest.
 __attribute__((visibility("default"))) void MobileCommand(const std::string& json);
 __attribute__((visibility("default"))) std::string MobilePoll();
+__attribute__((visibility("default"))) const char* MobileReleaseListURL();
+__attribute__((visibility("default"))) void MobileCheckRelease(
+    std::string releases, std::string installed, bool local, uint32_t request);
+__attribute__((visibility("default"))) bool MobileAllowedHost(const std::string& host);
 __attribute__((visibility("default"))) std::string MobileDirectEndpoint(
     const std::string& input, bool domain_only = false);
 __attribute__((visibility("default"))) void MobileShutdown();

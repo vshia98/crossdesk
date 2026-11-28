@@ -4,7 +4,7 @@ set_languages("c++17")
 add_rules("mode.release", "mode.debug")
 set_policy("package.precompiled", false)
 add_cxflags("-fPIC")
-includes("../../../deps/submodules/minirtc")
+includes("../../../deps/submodules")
 add_requires("openssl3 3.3.2", {system = false, configs = {shared = false}})
 
 includes("../../../libs/controller/mobile_direct.lua")

@@ -12,7 +12,7 @@ CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提�
 
 ### 一、适用范围
 
-本政策适用于 CrossDesk 桌面客户端、iOS、Android 与鸿蒙移动客户端，以及由 CrossDesk 项目维护者（以下简称“我们”）提供的默认网络服务。
+本说明适用于从 vshia98/crossdesk 修复分支构建的桌面、iOS、Android 与鸿蒙客户端。设备 ID 连接使用您配置的信令服务器，IP 直连使用您输入的对端地址。
 
 如果您选择自行部署或使用其他运营者提供的服务器，该服务器所处理的信息、保存期限及安全管理由相应运营者负责。请在使用前了解其隐私政策。本政策中有关客户端本地数据处理的说明仍适用。
 
@@ -24,13 +24,13 @@ CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提�
 
 **远程会话内容。** 您发起或接受远程连接后，软件根据使用的功能在参与会话的设备之间传输画面、音频、键盘和鼠标操作、剪贴板文本及文件。会话内容可能包含个人或工作信息，请仅连接您拥有或已获授权使用的设备，并按需管理共享内容。
 
-**版本检查。** 桌面客户端启动后会获取版本信息；iOS 与 Android 客户端在连接成功并收到远端版本信息后，会获取最新桌面版本信息，用于提示升级。该请求不携带设备 ID 或远端版本号，但网络服务会处理完成请求所必需的网络信息。
+**版本检查。** 客户端向 GitHub Releases API 查询 vshia98/crossdesk 的公开发布信息，在本机比较版本。请求不附带设备 ID、连接密码或远端版本。GitHub 可见请求来源 IP 和常规 HTTP 请求头。安装包和可用的签名清单从该仓库的 GitHub Release 下载。
 
 CrossDesk 未集成广告投放、广告追踪或用户行为分析功能。客户端不会主动上传诊断日志、崩溃报告或用户行为分析数据。您主动向我们提交问题或日志时，请先移除与问题无关的个人信息及连接凭据。
 
 ### 三、数据传输与相关服务
 
-我们提供设备登记、连接协商、中继转发及版本检查服务。即使您使用自托管连接服务，客户端仍会按前述条件访问我们提供的版本服务。
+设备登记、连接协商和中继由您配置的服务处理。未配置服务器时可以在支持的平台上通过 IP 直连。版本查询独立访问 GitHub。
 
 远程会话内容优先在参与会话的设备间直接传输，必要时通过配置的中继服务器转发。中继服务用于实时转发，不提供会话录像或文件归档。客户端本地保存的画面预览和接收文件，按本政策相关说明处理。
 
@@ -74,7 +74,7 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 您可以管理本地最近连接记录、保存的画面预览及接收文件。删除某条最近连接记录时，其预览及已保存的远程连接密码也会删除。
 
-如需查询、获取数据摘要或删除默认服务中与您设备相关的记录，请通过下述邮箱联系我们，说明设备 ID 和请求范围。为避免未经授权的披露或删除，我们会核实请求权限；请勿通过邮件发送访问密码、私钥或其他敏感凭据。
+您可以联系自己配置的信令或中继服务器的运营者，申请查询或删除该服务保存的记录。请勿提交设备访问密码或私钥。
 
 删除服务端设备身份后，原身份及对应凭据将失效，再次连接可能登记为新设备。数据库记录的删除不表示日志、备份或其他设备上已接收的内容同时删除。使用自托管服务时，请向相应服务器运营者提出服务端数据请求。
 
@@ -96,7 +96,7 @@ CrossDesk respects your privacy. This policy explains how information is process
 
 ### 1. Scope
 
-This policy applies to the CrossDesk desktop, iOS, Android and HarmonyOS mobile clients and the default network services provided by the CrossDesk project maintainers ("we" or "us").
+This notice applies to desktop, iOS, Android and HarmonyOS clients built from the vshia98/crossdesk repair branch. Device ID connections use a signaling server you configure. Direct connections use the peer address you enter.
 
 If you deploy your own server or choose a server provided by another operator, that operator is responsible for its data processing, retention and security practices. Please review its privacy policy before use. The descriptions of local client data processing in this policy still apply.
 
@@ -108,13 +108,13 @@ If you deploy your own server or choose a server provided by another operator, t
 
 **Remote-session content.** After you initiate or accept a remote connection, the software transfers content between participating devices according to the features used. This includes screens, audio, keyboard and mouse input, clipboard text and files. Such content may contain personal or work information. Connect only to devices you own or are authorized to access, and manage shared content accordingly.
 
-**Version checks.** The desktop client retrieves release information after startup. After connecting and receiving the remote host's version, the iOS and Android clients retrieve the latest desktop release information to suggest updates. These requests do not contain device IDs or the remote host's version, but the service processes network information necessary to complete the request.
+**Version checks.** Clients request public release metadata for vshia98/crossdesk from the GitHub Releases API and compare versions locally. The request contains no device ID, connection password or remote version. GitHub receives the source IP and standard HTTP headers. Downloads and available signed update manifests are hosted on this repository’s GitHub Releases.
 
 CrossDesk does not integrate advertising, advertising tracking or behavioral analytics. The clients do not proactively upload diagnostic logs, crash reports or behavioral analytics data. If you choose to submit an issue or logs, remove unrelated personal information and connection credentials first.
 
 ### 3. Data transmission and related services
 
-We provide device registration, connection negotiation, relay forwarding and version checks. Even when you use a self-hosted connection service, the client still accesses our version service under the conditions described above.
+Your configured service handles device registration, connection negotiation and relay forwarding. Supported clients can connect directly by IP with no signaling server configured. Version checks contact GitHub separately.
 
 Remote-session content is transmitted directly between participating devices where possible, or through the configured relay server when needed. The relay service forwards content in real time and does not provide session recording or file archiving. Locally saved previews and received files are handled as described in this policy.
 
@@ -158,7 +158,7 @@ The app and its communication components use local file metadata, preferences an
 
 You can manage local recent connections, saved previews and received files. Removing a recent connection also removes its preview and remembered remote connection password.
 
-To request access to information, a data summary or deletion of records associated with your device in the default service, contact the email address below with the device ID and scope of your request. We verify the requester's authority to avoid unauthorized disclosure or deletion. Do not send access passwords, private keys or other sensitive credentials by email.
+Contact the operator of your configured signaling or relay server to request access to or deletion of its records. Do not send device passwords or private keys.
 
 Deleting a server-side device identity invalidates that identity and its credentials; reconnecting may register a new device. Deleting database records does not mean that logs, backups or content already received by other devices are also deleted. For a self-hosted service, direct server-side data requests to its operator.
 

@@ -148,3 +148,26 @@ test("successful cross-display drag releases inputs and replay does not submit a
   assert.deepEqual(events, ["status", "display", "screenshot", "mouse_down",
     "display", "screenshot", "move", "mouse_up", "screenshot", "release_inputs"]);
 });
+
+test("old public-server entries cannot read credentials or start a client", async t => {
+  const { writeFile } = await import("node:fs/promises");
+  const directory = await mkdtemp(join(tmpdir(), "crossdesk-private-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = new DeviceStore(directory);
+  const sessions = new Sessions(store, "off");
+  t.after(() => sessions.close());
+  const own = { alias: "own", device_id: "123456789", server: "lan.example", port: 9099 };
+  const old = { ...own, alias: "public", server: "A.Api.CrossDesk.Cn.", authorization: "control" };
+  await writeFile(store.file, JSON.stringify({version: 1, server: "api.crossdesk.cn", devices: [own, old]}));
+  assert.equal((await store.config()).server, "");
+  assert.deepEqual((await store.list()).map(d => d.device_alias), ["own"]);
+  assert.equal((await store.device("own")).server, own.server);
+  const passwords = t.mock.method(store, "password", () => assert.fail("unexpected credential lookup"));
+  await assert.rejects(sessions.connectSaved("public", "control", 0), { code: "SELF_HOSTED_SERVER_REQUIRED" });
+  const view = sessions.create("off");
+  await assert.rejects(sessions.connectUI(view, {device_id: own.device_id}), {code: "SELF_HOSTED_SERVER_REQUIRED"});
+  for (const server of ["CrossDesk.CN.", "wss://api.crossdesk.cn", "x.crossdesk.cn:443", "host@api.crossdesk.cn"]) {
+    await assert.rejects(sessions.connectUI(view, {device_id: own.device_id, server}), {code: "INVALID_ARGUMENT"});
+  }
+  assert.equal(passwords.mock.callCount(), 0);
+});

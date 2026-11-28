@@ -6,6 +6,8 @@
 
 #include <display_stream_id.h>
 #include <file_transfer_format.h>
+#include <github_release.h>
+#include <nlohmann/json.hpp>
 #include <remote_action.h>
 #include <stream_names.h>
 
@@ -17,10 +19,59 @@ bool Expect(bool condition, const char* message) {
   return false;
 }
 
+bool TestGitHubReleases() {
+  using nlohmann::json;
+  using crossdesk::github_release::Check;
+  using crossdesk::github_release::Select;
+  const std::string root = "https://github.com/vshia98/crossdesk/releases/";
+  const auto release = [&](const std::string& tag, std::initializer_list<std::string> files) {
+    json assets = json::array();
+    for (const auto& file : files)
+      assets.push_back({{"name", file}, {"size", 123}, {"state", "uploaded"},
+                        {"browser_download_url", root + "download/" + tag + "/" + file}});
+    return json{{"tag_name", tag}, {"html_url", root + "tag/" + tag}, {"assets", assets},
+                {"draft", false}, {"prerelease", false}};
+  };
+  json all = json::array({
+      release("v2.0.0", {"crossdesk-win-x64-v2.0.0.exe", "version.json",
+                          "crossdesk-ios-arm64-unsigned-v1.7.6.zip"}),
+      release("android-v1.7.6-1-20261101", {"crossdesk-android-arm64-v1.7.6-1-20261101.apk"}),
+      release("ios-v1.7.5", {"crossdesk-ios-arm64-unsigned-v1.7.5.zip"}),
+      release("v3.0.0", {"crossdesk-win-x64-v8.0.0.exe"}),
+      release("latest", {"crossdesk-win-x64-v9.0.0.exe"}),
+      release("v4.0.0-beta", {"crossdesk-win-x64-v4.0.0-beta.exe"}),
+      release("v5.0.0", {"crossdesk-android-arm64-debug-v5.0.0.apk"}),
+      release("v6.0.0", {"crossdesk-win-x64-v6.0.0.exe"}),
+      release("v7.0.0", {"crossdesk-win-x64-v7.0.0.exe"}),
+      release("v8.0.0", {"crossdesk-win-x64-v8.0.0.exe"})});
+  all[7]["draft"] = true;
+  all[8]["prerelease"] = true;
+  all[9]["assets"][0]["browser_download_url"] = "https://example.invalid/file.exe";
+  const auto data = all.dump();
+  const auto desktop = Select(data, "desktop");
+  const auto ios = Select(data, "ios-arm64");
+  const auto android = Check(data, "1.7.6", "android-arm64");
+  const auto current = Check(data, "1.7.6-1-20261201", "android-arm64");
+  bool ok = Expect(desktop && desktop->version == "2.0.0" &&
+                   desktop->manifest_url == root + "download/v2.0.0/version.json",
+                   "Only stable desktop tags with matching safe installers may update");
+  ok &= Expect(ios && ios->version == "1.7.6" && ios->tag == "v2.0.0",
+               "Combined releases use the actual iOS build version");
+  ok &= Expect(android && android->version == "1.7.6-1" &&
+               android->page_url == root + "tag/android-v1.7.6-1-20261101",
+               "Android users should see their own signed APK release");
+  ok &= Expect(current && current->version.empty() && !Select(data, "linux-arm64"),
+               "Equal patches, build dates and missing installers do not trigger updates");
+  const auto empty = Check("[]", "1.0", "ios-arm64");
+  ok &= Expect(empty && empty->version.empty() && !Check("{}", "1.0", "ios-arm64") &&
+               !Check("[", "1.0", "desktop"), "Empty releases and invalid API responses differ");
+  return ok;
+}
+
 }  // namespace
 
 int main() {
-  bool ok = true;
+  bool ok = TestGitHubReleases();
 
   ok &= Expect(static_cast<int>(crossdesk::ControlType::invalid) == -1 &&
                    static_cast<int>(crossdesk::ControlType::mouse) == 0 &&

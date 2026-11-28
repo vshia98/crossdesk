@@ -407,8 +407,8 @@ final class NativeSession implements AutoCloseable {
         });
     }
     static native boolean nValidAppVersion(String version);
-    static native boolean nHasAppUpdate(String version, byte[] releaseJson);
-    static native String nCheckMobileUpdate(String version, byte[] releaseJson);
+    static native String[] nCheckRelease(String version, byte[] releases, String platform);
+    static native boolean allowedSignalHost(String host);
     private static native long nCreate(NativeSession owner, String host, int port, String identity, String logs, String roots, String trustKey, boolean controllerOnly);
     private static native String nGenerateTrustKey();
     private static native String nTrustInfo(String seed, String deviceId);

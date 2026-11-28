@@ -39,6 +39,8 @@ Both contain the same complete application, replace each other and preserve user
 
 ### Connect from another computer by device ID
 
+The desktop starts in direct IP mode. To use device IDs, set the same self-hosted signaling server on both devices under **Settings → General → Self-Hosted Config**.
+
 1. **Prepare the host.** Install and run CrossDesk on the computer to control and select ID mode. Wait for the bottom status bar to show that the server is connected. Share the **Local ID** and **Password** shown under **Local Desktop** with the controller.
 2. **Enter the remote ID.** On the controlling computer, enter the host's **9-digit ID** in **Remote Desktop → Remote ID**, then click **Connect**.
 3. **Verify the password.** Enter the host's current connection password when prompted and confirm. Select **Remember password** if you want to save it.
@@ -73,15 +75,15 @@ Recent connections retain the hostname and port. A saved password is bound to th
 
 **Passwords:** direct IP has its own **six-character, case-sensitive ASCII letter/digit password**. A missing password is generated automatically. Use the eye, refresh, and pencil buttons to show/hide, randomly generate, or customize it. A successful change applies immediately without restarting or connecting to a server. Controllers that saved the old password must enter the new one.
 
-**Mode and availability:** the selected mode is remembered at the next launch. Switching back to ID mode changes the connection controls and recent list while IP listeners keep running. To stop direct IP, clear **Enable direct IP** in Settings and save. This disconnects IP sessions, releases listening ports, returns to ID mode, and hides the mode button. Existing ID sessions continue; IP passwords, ports, and recent records are retained for re-enabling.
+**Mode and availability:** the client remembers the selected mode when self-hosted signaling is enabled. When only direct IP is available, the client starts in direct IP mode. Switching back to ID mode changes the connection controls and recent list while IP listeners keep running. To stop direct IP, clear **Enable direct IP** in Settings and save. This disconnects IP sessions, releases listening ports, returns to ID mode, and hides the mode button. Existing ID sessions continue; IP passwords, ports, and recent records are retained for re-enabling.
 
 ### Connect from a browser
 
 1. Keep CrossDesk running and connected to the server on the host computer.
-2. Open the [Web Client](https://web.crossdesk.cn/), enter the **Remote Device ID** and **Password**, and click **Connect**.
+2. Open your self-hosted web client, enter the **Remote Device ID** and **Password**, and click **Connect**.
 3. Use the page's display, mouse-mode, and keyboard controls during the session. Phone and tablet browsers can also connect.
 
-For self-hosting, connect both sides to the same service. Browser deployment is documented in [CrossDesk Web Client](https://github.com/kunkundi/crossdesk-web-client).
+Configure the web client and host to use the same signaling server. See the [web client deployment guide](https://github.com/kunkundi/crossdesk-web-client).
 
 <p align="center">
   <img src="images/web-client.png" width="800" alt="Web client connection page (Chinese)" />
@@ -247,7 +249,7 @@ Devices supporting preview subscriptions can pause video while their views are h
 
 ### Check for updates
 
-CrossDesk checks for new versions on startup. You can also open **Menu → About → Check for updates** and read the release notes. Follow the available install or download option. Save work and finish file transfers before installing; connections will be interrupted. See the [update guide](UPDATER.md) (Chinese) for recovery steps.
+The desktop app uses the GitHub Releases API on startup to check [this fork’s releases](https://github.com/vshia98/crossdesk/releases) for your platform. You can also open **Menu → About → Check for updates** and read the release notes. Follow the available install or download option. Save work and finish file transfers before installing; connections will be interrupted. See the [update guide](UPDATER.md) (Chinese) for recovery steps.
 
 <a id="feedback"></a>
 
@@ -273,8 +275,8 @@ Check that every controller you intend to use supports pairing before enabling t
 
 Install the native controller on your iPhone or iPad to access a remote computer. It cannot share the iPhone or iPad as a remotely controlled desktop.
 
-1. Install from the [App Store](https://apps.apple.com/app/id6828859211), checking the listing for OS requirements. Alternatively, follow the [iOS guide](../apps/ios/README.md) to build and sign with Xcode; current source targets iOS 16+.
-2. Enter a remote ID on the home screen, connect, and enter its password. Successful connections become available in the recent devices list.
+1. Follow the [iOS guide](../apps/ios/README.md) to build and sign this branch with Xcode, or sign its unsigned GitHub build. The client requires iOS 16 or later.
+2. Configure the same self-hosted server as the host in Settings, then enter a remote ID on the home screen, connect, and enter its password. Successful connections become available in the recent devices list.
 3. Choose a mouse mode in Settings: **Relative Position** works like a trackpad; **Absolute Position** maps touches directly to the remote screen.
 4. Tap the floating icon to expand the menu, then switch displays, open the keyboard, toggle audio, or send files. Received files are stored in `Documents/Received` and can be exported using the share button beside the transfer status.
 
@@ -286,9 +288,9 @@ Pinch to zoom and use two fingers to pan the enlarged view. Native and browser c
 
 ## Native Android controller
 
-The Android client supports Android 8.0+ arm64 phones and tablets. Install the signed APK from the [website](https://www.crossdesk.cn/) or [GitHub Releases](https://github.com/kunkundi/crossdesk/releases). See the [Android build guide](../apps/android/README.md) (Chinese) to build it yourself.
+The Android client supports Android 8.0+ arm64 phones and tablets. Install a signed APK from [this fork’s GitHub Releases](https://github.com/vshia98/crossdesk/releases). If none is available, follow the [Android build guide](../apps/android/README.md) to build and sign this branch.
 
-1. Run CrossDesk on the computer. Enter its device ID on the phone, connect, and enter its password.
+1. Run CrossDesk on the computer. Configure the same self-hosted signaling server on the computer and phone, then enter the computer’s device ID, connect, and enter its password.
 2. Choose relative mouse (trackpad) or absolute positioning in Settings. Use long-press for right-click, two fingers to scroll, and pinch to zoom. External keyboards and mice are supported.
 3. Open the floating menu to switch displays, adjust video quality and frame rate, use the virtual mouse, send and receive files, inspect network statistics, and send clipboard text. Use the save action to export received files.
 4. When switching apps, an active session uses system Picture in Picture when available, with a foreground service and notification as a fallback. Closing the Picture in Picture window or failing to start background session support ends the session.

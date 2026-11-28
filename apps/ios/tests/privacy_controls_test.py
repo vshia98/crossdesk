@@ -30,6 +30,27 @@ func wait(_ semaphore: DispatchSemaphore) {
 enum PrivacyTests {
     static func main() throws {
         let test = CommandLine.arguments[1]
+        if test == "signaling" {
+            let suite = "crossdesk.signaling.tests.\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            // Use an offline validator. The bridge validates MiniRTC's parsed host.
+            let allowed: (String) -> Bool = { $0 == "wss://my-server.test:8443/Signal" }
+            func current() -> SignalServerConfiguration {
+                SignalServerConfiguration.loadCustom(defaults: defaults, allowedHost: allowed) ?? .directOnly
+            }
+            expect(current().host.isEmpty && current().signalPort == 0, "No default identity peer")
+            for retired in ["crossdesk.cn", "Api.CrossDesk.CN.", "wss://old.crossdesk.cn:8443/private"] {
+                SignalServerConfiguration.saveCustom(.init(host: retired, signalPort: 9099), defaults: defaults)
+                expect(current() == .directOnly, "Ignore retired signaling credentials on upgrade")
+            }
+            let custom = SignalServerConfiguration(host: "wss://my-server.test:8443/Signal", signalPort: 9099)
+            SignalServerConfiguration.saveCustom(custom, defaults: defaults)
+            expect(current() == custom, "Restore the user's custom server and case-sensitive route")
+            SignalServerConfiguration.saveCustom(nil, defaults: defaults)
+            expect(current() == .directOnly, "Switching off signaling must restore direct-only mode")
+            return
+        }
         if test == "consent" || test == "upgrade" {
             let suite = "crossdesk.privacy.tests.\(UUID().uuidString)"
             let defaults = UserDefaults(suiteName: suite)!
@@ -143,7 +164,7 @@ enum PrivacyTests {
         cls.binary = root / "privacy-tests"
         subprocess.run([
             "xcrun", "swiftc", "-swift-version", "5",
-            str(source / "PrivacyPreferences.swift"),
+            str(source / "PrivacyPreferences.swift"), str(source / "SignalServerConfiguration.swift"),
             str(source / "ThumbnailFileStore.swift"), str(harness),
             "-o", str(cls.binary),
         ], check=True, capture_output=True, text=True)
@@ -152,6 +173,9 @@ enum PrivacyTests {
         result = subprocess.run([str(self.binary), case], capture_output=True,
                                 text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_blocked_legacy_server_falls_back_to_direct_only(self):
+        self.run_case("signaling")
 
     def test_consent_persistence_and_withdrawal(self):
         self.run_case("consent")

@@ -2,7 +2,8 @@
 #include "media.h"
 #include "audio.h"
 #include "key_mapping.h"
-#include <app_version.h>
+#include <github_release.h>
+#include <network_endpoint_policy.h>
 #include <mobile_controller_protocol.h>
 #include <mobile_device_trust.h>
 #include <mobile_direct_connection.h>
@@ -66,6 +67,21 @@ class MobileSession {
     if (!stopping_ && pending_.size() < 8192) { pending_.push_back(std::move(fn)); ready_.notify_one(); }
   }
   void Command(std::string text) { Queue([this, text = std::move(text)] { Execute(json::parse(text)); }); }
+  void CheckRelease(std::string releases, std::string installed, bool local, uint32_t request) {
+    Queue([this, releases = std::move(releases), installed = std::move(installed), local, request] {
+      const auto release = github_release::Select(releases, local ? "harmony-arm64" : "desktop");
+      const bool valid = release.has_value() && (!local || IsValidAppVersion(installed));
+      std::string update, page;
+      if (valid) {
+        VersionInfo version;
+        version.version = release->version;
+        update = AvailableAppUpdate(installed, version).value_or("");
+        if (!update.empty()) page = release->page_url;
+      }
+      Event({{"type", "version"}, {"request", request}, {"ok", valid},
+             {"latest", update}, {"page", page}});
+    });
+  }
   std::string Poll() {
     std::lock_guard lock(events_mutex_);
     auto value = events_.dump(-1, ' ', false, json::error_handler_t::replace); events_ = json::array(); return value;
@@ -291,24 +307,19 @@ class MobileSession {
       logs_=v.at("logs").get<std::string>(); login_=v.value("identity",""); version_=v.value("version","0.1.0");
       const auto roots=v.at("certificates").get<std::string>(); directory_=v.at("directory").get<std::string>();
       preview_directory_=v.at("previewDirectory").get<std::string>();
-      if (server_.empty()||server_.size()>=256||server_.find('@')!=std::string::npos||port_<1||port_>65535||
+      if ((!server_.empty() && !IsAllowedNetworkHost(server_)) || port_<1||port_>65535||
           logs_.size()>=256||roots.empty()||directory_.empty()) throw std::runtime_error("Invalid configuration");
       setenv("SSL_CERT_DIR",roots.c_str(),1);
       if (MiniRtcConfigureLogging(MiniRtcLogOff, nullptr, nullptr) != 0)
         throw std::runtime_error("Unable to configure MiniRTC logging");
+      // A direct session initializes its own peer without an identity/signaling socket.
+      if (server_.empty()) return;
       identity_context_=std::make_unique<Context>(Context{this,false,session_});
       auto p=Parameters(false); identity_=MiniRtcCreatePeer(&p); signal_started_=Clock::now();
       MiniRtcSetAnnouncementCacheDirectory(identity_, (directory_ + "/announcement_catalog").c_str());
       if (!identity_||MiniRtcInit(identity_)!=0) { throw std::runtime_error("Identity initialization failed"); }
     } else if (op=="stop") Stop();
-    else if (op=="version") {
-      const auto body=v.at("body").get<std::string>(), current=v.value("version","");
-      const bool local=v.value("local",false);
-      std::optional<std::string> result;
-      if (local) result=CheckPlatformAppUpdate(current,body,"harmony-arm64");
-      else if (const auto release=ParseVersionInfoJSON(body)) result=AvailableAppUpdate(current,*release).value_or("");
-      Event({{"type","version"},{"request",v.at("request")},{"ok",result.has_value()},{"latest",result.value_or("")}});
-    } else if (op=="surface") renderer_.Surface(std::stoull(v.value("id","0")));
+    else if (op=="surface") renderer_.Surface(std::stoull(v.value("id","0")));
     else if (op=="connect") {
       const auto target = v.at("remote").get<std::string>();
       const bool direct = target.find(':') != std::string::npos;
@@ -503,8 +514,15 @@ void MobileCommand(const std::string& text) {
   mobile->Command(text);
 }
 std::string MobilePoll() { std::lock_guard lock(mobile_mutex); return mobile?mobile->Poll():"[]"; }
+const char* MobileReleaseListURL() { return github_release::kListUrl; }
+void MobileCheckRelease(std::string releases, std::string installed, bool local, uint32_t request) {
+  std::lock_guard lock(mobile_mutex);
+  if (!mobile) mobile = std::make_unique<MobileSession>();
+  mobile->CheckRelease(std::move(releases), std::move(installed), local, request);
+}
 void MobileShutdown() { std::lock_guard lock(mobile_mutex); mobile.reset(); }
 std::string MobileGenerateTrustKey() { return mobile_controller::DeviceTrustIdentity::GeneratePrivateKey(); }
+bool MobileAllowedHost(const std::string& host) { return IsAllowedNetworkHost(host); }
 std::string MobileDirectEndpoint(const std::string& input, bool domain_only) {
   if (domain_only && !mobile_controller::DirectConnection::IsDomain(input))
     return {};

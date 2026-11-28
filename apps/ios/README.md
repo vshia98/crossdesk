@@ -210,8 +210,7 @@ date and optional hotfix suffix as the desktop packages, and the app's
 Branch builds and independent `ios-v*` releases use the iOS target's
 `MARKETING_VERSION`. Dated tags provide the build date; otherwise the date uses
 the Asia/Shanghai timezone.
-The main workflow collects this same ZIP for GitHub Releases and the download
-server. Standalone `Build iOS` runs only upload the build artifact.
+The main workflow collects this ZIP for the tagged GitHub Release. Standalone `Build iOS` runs only upload the build artifact.
 
 For an independent release, use the
 [`Release Mobile`](../../.github/workflows/release-mobile.yml) workflow. Desktop,
@@ -226,26 +225,11 @@ git tag ios-v1.7.6-20261112
 git push origin ios-v1.7.6-20261112
 ```
 
-The tag starts only the iOS build and publishes its unsigned ZIP to a dedicated
-GitHub Release and the existing download server. The tag version must match the
-iOS target, and its date must be valid. To retry a release, run `Release Mobile`
-manually and enter the existing tag in `source_tag`; it builds that tag's source
-even when the workflow is dispatched from a different branch. Source metadata
-records the iOS tag and exact application/MiniRTC commits.
-
-Mobile releases keep the desktop `latest` tag and GitHub's latest release
-selection unchanged. After uploading the ZIP, the workflow merges its server
-URL, version and release date into `downloads.ios-arm64` in the shared
-`https://version.crossdesk.cn/version.json`.
-This entry describes the unsigned download artifact; the iOS app checks the
-App Store listing for its own updates instead.
-Top-level desktop version information and other platforms' entries are retained.
-Uploads preserve other platforms' files and use the existing `SERVER_HOST`,
-`SERVER_USER` and `SERVER_KEY` repository secrets. Regular desktop version tags
-still publish all platforms and update their download entries through
-`Build and Release`. All publishing jobs share one queue when updating the manifest.
-To upload an existing release and refresh its download metadata without rebuilding,
-run `Update version.json from Release` with its existing `source_tag`.
+Run `Release Mobile` manually with the existing tag as `source_tag`. The workflow
+builds the tagged iOS source and publishes its unsigned ZIP as an asset of that
+GitHub Release. The source metadata records the iOS tag and exact application and
+MiniRTC commits. Combined desktop releases publish the iOS ZIP under the desktop
+tag. Clients find both forms through the fork’s GitHub Releases API.
 
 No Apple signing secrets are needed. Sign the app yourself before installing
 it on a device. Push any referenced MiniRTC commit before the parent repository
@@ -352,33 +336,16 @@ forwarding. Actual password entry still requires validation on updated Windows.
 
 ## App updates
 
-After network consent, the app queries Apple's public Lookup API on launch,
-on return from the background, and after a remote connection ends while active.
-Successful results are reused in memory for six hours; failed checks defer the
-next automatic attempt for 15 minutes. There is no timer or automatic retry.
-**检查更新** bypasses this cooldown. Concurrent triggers share the pending
-request. Backgrounding or withdrawing consent cancels requests and ignores
-stale replies; failures retain an already discovered update.
+After network consent, version checks read the published GitHub Releases for
+`vshia98/crossdesk`. App checks look for an iOS arm64 ZIP and link to its
+release page. Remote desktop checks look for a desktop installer. Drafts,
+prereleases, the rolling `latest` tag and CI artifacts are excluded. An unsigned
+iOS app still needs signing before installation.
 
-`CrossDeskAppStoreID` in `CrossDeskMobile/Info.plist` identifies the App Store
-listing (`6828859211`). Forks must set their own App ID and bundle identifier;
-responses are accepted only when both identities match. Lookup uses the current
-StoreKit storefront, converting its three-letter country code to two letters.
-When StoreKit has no storefront, the device's region is used; an unknown region
-fails the check instead of silently querying the US store.
-
-Only the published App Store `version` is compared numerically with
-`CFBundleShortVersionString`. Desktop patches, build dates, `CFBundleVersion`,
-TestFlight builds and unsigned GitHub artifacts do not trigger App Store update
-notices. An empty Lookup result has its own unavailable message, not an
-up-to-date message. A newer release requiring a newer iOS version shows that
-requirement without an installable-update badge.
-
-Installable new releases show the existing red badge on the home Settings
-button and “新版本” with a red dot in Settings → About. About shows the version
-and **前往 App Store 更新**, linking directly to the application's App Store
-page. The remote desktop's separate upgrade check still uses the CrossDesk
-version manifest.
+Automatic app checks reuse successful results for six hours. Failures can retry
+after 15 minutes. A manual check bypasses this cooldown. With no self-hosted
+signaling server configured, use a direct IP connection. ID connections require
+a self-hosted server; the former public signaling endpoint is disabled.
 
 ## Announcements
 

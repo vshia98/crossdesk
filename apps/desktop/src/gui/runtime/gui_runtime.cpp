@@ -236,56 +236,44 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
 
 int GuiRuntime::CreateConnectionPeer() {
   // Tick retries after the old peer's leave notification and socket shutdown.
-  if (connection_peer_cleanup_.valid()) return 0;
+  if (connection_peer_cleanup_.valid() || !config_center_->IsSelfHosted()) return 0;
   {
     std::unique_lock lock(remote_sessions_mutex_);
     peer_events_ = std::make_shared<PeerEventHandler>(*this);
   }
   params_.use_cfg_file = false;
 
-  std::string signal_server_ip;
-  int signal_server_port;
-
-  if (config_center_->IsSelfHosted()) {
-    signal_server_ip = config_center_->GetSignalServerHost();
-    signal_server_port = config_center_->GetSignalServerPort();
-
-    std::string current_self_hosted_ip = config_center_->GetSignalServerHost();
-    bool use_cached_id = false;
+  const auto signal_server_ip = config_center_->GetSignalServerHost();
+  const int signal_server_port = config_center_->GetSignalServerPort();
+  bool use_cached_id = false;
 #if defined(__linux__) && !defined(__OHOS__)
-    try {
-      use_cached_id = settings_.LoadCachedSelfHostedIdentity();
-    } catch (const std::system_error&) {
-      // Keep the cached identity and avoid requesting a replacement identity
-      // when its file is temporarily inaccessible. SettingsManager logs why.
-      return -1;
-    }
-#else
+  try {
     use_cached_id = settings_.LoadCachedSelfHostedIdentity();
+  } catch (const std::system_error&) {
+    // Keep the cached identity and avoid requesting a replacement identity
+    // when its file is temporarily inaccessible. SettingsManager logs why.
+    return -1;
+  }
+#else
+  use_cached_id = settings_.LoadCachedSelfHostedIdentity();
 #endif
-    if (!use_cached_id) {
-      LOG_INFO(
-          "secure_cache_v2.enc not found, will use empty id to get new id from "
-          "server");
-    }
+  if (!use_cached_id) {
+    LOG_INFO(
+        "secure_cache_v2.enc not found, will use empty id to get new id from "
+        "server");
+  }
 
-    if (use_cached_id && strlen(self_hosted_id_) > 0) {
-      memset(&self_hosted_user_id_, 0, sizeof(self_hosted_user_id_));
-      strncpy(self_hosted_user_id_, self_hosted_id_,
-              sizeof(self_hosted_user_id_) - 1);
-      self_hosted_user_id_[sizeof(self_hosted_user_id_) - 1] = '\0';
-      params_.user_id = self_hosted_user_id_;
-    } else {
-      memset(&self_hosted_user_id_, 0, sizeof(self_hosted_user_id_));
-      params_.user_id = self_hosted_user_id_;
-      LOG_INFO(
-          "Using empty id for self-hosted server, server will assign new id");
-    }
+  if (use_cached_id && strlen(self_hosted_id_) > 0) {
+    memset(&self_hosted_user_id_, 0, sizeof(self_hosted_user_id_));
+    strncpy(self_hosted_user_id_, self_hosted_id_,
+            sizeof(self_hosted_user_id_) - 1);
+    self_hosted_user_id_[sizeof(self_hosted_user_id_) - 1] = '\0';
+    params_.user_id = self_hosted_user_id_;
   } else {
-    signal_server_ip = config_center_->GetDefaultServerHost();
-    signal_server_port = config_center_->GetDefaultSignalServerPort();
-    settings_.ActivateCachedPublicIdentity();
-    params_.user_id = client_id_with_password_;
+    memset(&self_hosted_user_id_, 0, sizeof(self_hosted_user_id_));
+    params_.user_id = self_hosted_user_id_;
+    LOG_INFO(
+        "Using empty id for self-hosted server, server will assign new id");
   }
 
   const bool self_hosted = config_center_->IsSelfHosted();

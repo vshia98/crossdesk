@@ -1,4 +1,6 @@
 #include "lan_identity.h"
+
+#include <network_endpoint_policy.h>
 #include "private_file.h"
 
 #include <openssl/crypto.h>
@@ -290,7 +292,7 @@ DialEndpoint ParseDialEndpoint(const std::string& text, unsigned default_port) {
   if (IsIpAddress(address))
     return {DialEndpoint::IpLiteral, NormalizeAddress(address), port};
   if (!address.empty() && address.back() == '.') address.pop_back();
-  Require(IsDnsName(address), "Invalid LAN endpoint");
+  Require(IsDnsName(address) && IsAllowedNetworkHost(address), "Invalid LAN endpoint");
   for (auto& c : address)
     if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
   return {DialEndpoint::DnsName, std::move(address), port};

@@ -158,5 +158,10 @@ int main() {
   bool ok = TestAsyncAndSchedule();
   ok &= TestRetryAndCachedResult();
   ok &= TestStopDuringFetch();
+  UpdateChecker empty("1.0.0", [] { return std::optional<VersionInfo>(VersionInfo{}); });
+  empty.RequestCheck();
+  ok &= Complete(empty, TimePoint{});
+  ok &= Expect("no published fork release", empty.status() == Status::UpToDate &&
+               !empty.latest() && !empty.update_available());
   return ok ? 0 : 1;
 }

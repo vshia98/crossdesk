@@ -411,4 +411,7 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"IP oder Hostnamen eingeben, optional mit Port"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"Gültige IP oder gültigen Hostnamen eingeben"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"Lokales Netz, lokale Namensauflösung und Netzwerkrechte prüfen"</string>
+    <string name="text_8dabb8666dac66d2" formatted="false">"Nur direkte IP-Verbindung"</string>
+    <string name="text_df561a8568eec2d5" formatted="false">"Für Verbindungen per Geräte-ID einen eigenen Server einrichten"</string>
+    <string name="text_0da8bcaff3326822" formatted="false">"Adresse des eigenen Servers eingeben"</string>
 </resources>

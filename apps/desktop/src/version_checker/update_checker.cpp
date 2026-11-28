@@ -57,14 +57,16 @@ bool UpdateChecker::Poll(TimePoint now) {
   // Branch names followed by a date are not application versions. Comparing
   // their first digit sequence would incorrectly treat the date as a major
   // version and report "up to date" for every ordinary release.
-  if (!IsValidAppVersion(current_version_) || !IsValidAppVersion(result->version)) {
+  // An empty stable release list is a successful check before the first publication.
+  if (!result->version.empty() &&
+      (!IsValidAppVersion(current_version_) || !IsValidAppVersion(result->version))) {
     LOG_WARN("Cannot compare invalid application versions: current={}, latest={}",
              current_version_, result->version);
     ScheduleRetry(now);
     return true;
   }
-  latest_ = std::move(result);
-  update_available_ =
+  latest_ = result->version.empty() ? std::nullopt : std::move(result);
+  update_available_ = latest_ &&
       IsNewerVersionWithMetadata(current_version_, latest_->version,
                                  latest_->release_date, latest_->patch);
   status_ = update_available_ ? Status::Available : Status::UpToDate;

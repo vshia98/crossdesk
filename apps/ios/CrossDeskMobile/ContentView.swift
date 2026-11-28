@@ -1135,7 +1135,7 @@ private struct ServerSettingsView: View {
                     HStack {
                         Text(NSLocalizedString("服务器", comment: ""))
                         Spacer()
-                        Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("默认", comment: ""))
+                        Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("仅 IP 直连", comment: ""))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -1148,7 +1148,7 @@ private struct ServerSettingsView: View {
                     Text(warning)
                         .foregroundStyle(.orange)
                 }
-                Text(!session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
+                Text(session.customServer == nil ? NSLocalizedString("设备 ID 连接需要设置自建服务器", comment: "") : !session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
                      ? NSLocalizedString("正在获取本机 ID…", comment: "")
                      : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
                     .font(.caption2.monospacedDigit())
@@ -1229,8 +1229,8 @@ private struct ServerSettingsView: View {
         guard usesCustomServer else { return }
         let host = customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
         let port = customServerPort.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !host.isEmpty else {
-            serverConfigurationError = NSLocalizedString("请输入服务器地址，或关闭“使用自定义服务器”。", comment: "")
+        guard CrossDeskRTCBridge.isAllowedSignalAddress(host) else {
+            serverConfigurationError = NSLocalizedString("请输入自建服务器地址", comment: "")
             return
         }
         guard let portNumber = Int(port), (1...65535).contains(portNumber) else {

@@ -1,8 +1,10 @@
 #include <app_version.h>
+#include <github_release.h>
 
 #include <algorithm>
 #include <cctype>
 #include <limits>
+#include <regex>
 #include <sstream>
 #include <vector>
 
@@ -380,3 +382,117 @@ std::optional<std::string> AvailableAppUpdate(const std::string& current,
 }
 
 }  // namespace crossdesk
+
+namespace crossdesk::github_release {
+namespace detail {
+struct Artifact {
+  const char* platform;
+  const char* prefix;
+  const char* extension;
+  bool desktop;
+};
+
+inline constexpr Artifact kArtifacts[] = {
+    {"windows-x64", "crossdesk-win-x64-", ".exe", true},
+    {"windows-x64-portable", "crossdesk-win-x64-portable-", ".zip", true},
+    {"macos-x64", "crossdesk-macos-x64-", ".pkg", true},
+    {"macos-arm64", "crossdesk-macos-arm64-", ".pkg", true},
+    {"linux-amd64", "crossdesk-linux-amd64-", ".deb", true},
+    {"linux-arm64", "crossdesk-linux-arm64-", ".deb", true},
+    {"linux-amd64-virtual-desktop-xfce", "crossdesk-virtual-desktop-xfce-linux-amd64-", ".deb", true},
+    {"linux-arm64-virtual-desktop-xfce", "crossdesk-virtual-desktop-xfce-linux-arm64-", ".deb", true},
+    {"android-arm64", "crossdesk-android-arm64-", ".apk", false},
+    {"ios-arm64", "crossdesk-ios-arm64-unsigned-", ".zip", false},
+    {"harmony-arm64", "crossdesk-harmony-arm64-", ".hap", false},
+};
+
+inline const std::string& Text(const nlohmann::json& object, const char* key) {
+  static const std::string empty;
+  const auto it = object.find(key);
+  return it != object.end() && it->is_string() ? it->get_ref<const std::string&>() : empty;
+}
+
+inline bool StableVersion(const std::string& value) {
+  static const std::regex version(
+      R"([0-9]+(\.[0-9]+){1,3}(-([0-9]{1,4}(-[0-9]{8})?|[0-9]{8}(-[0-9]{1,4})?))?)");
+  return value.size() <= 64 && std::regex_match(value, version) && IsValidAppVersion(value);
+}
+
+inline std::string AssetVersion(const std::string& name, const Artifact& artifact) {
+  const std::string_view file(name), prefix(artifact.prefix), ext(artifact.extension);
+  if (file.size() <= prefix.size() + ext.size() || file.substr(0, prefix.size()) != prefix ||
+      file.substr(file.size() - ext.size()) != ext) return {};
+  auto value = file.substr(prefix.size(), file.size() - prefix.size() - ext.size());
+  if (value.front() == 'v') value.remove_prefix(1);
+  return std::string(value);
+}
+}  // namespace detail
+
+// Select only stable releases with a fully uploaded installer for this platform.
+// A combined release may contain a mobile client with its own version.
+static std::optional<Release> SelectFromList(const nlohmann::json& releases, std::string_view platform) {
+  if (!releases.is_array()) return std::nullopt;
+  std::optional<Release> latest;
+  for (const auto& release : releases) {
+    const auto& tag = detail::Text(release, "tag_name");
+    if (!release.contains("draft") || release["draft"] != false ||
+        !release.contains("prerelease") || release["prerelease"] != false ||
+        !release.contains("assets") || !release["assets"].is_array()) continue;
+    const bool combined = !tag.empty() && tag.front() == 'v';
+    const auto marker = tag.find("-v");
+    if (!combined && (marker == std::string::npos ||
+        platform != tag.substr(0, marker) + "-arm64")) continue;
+    const std::string tagged_version = tag.substr(combined ? 1 : marker + 2);
+    if (!detail::StableVersion(tagged_version)) continue;
+    const auto page = std::string(kReleaseRoot) + "tag/" + tag;
+    if (detail::Text(release, "html_url") != page) continue;
+    const auto download = std::string(kReleaseRoot) + "download/" + tag + "/";
+    std::string manifest_url;
+    std::optional<Release> candidate;
+    for (const auto& asset : release["assets"]) {
+      const auto& name = detail::Text(asset, "name");
+      const auto& url = detail::Text(asset, "browser_download_url");
+      if (detail::Text(asset, "state") != "uploaded" || !asset.contains("size") ||
+          !asset["size"].is_number_unsigned() || asset["size"] == 0 || url != download + name) continue;
+      if (name == "version.json") { manifest_url = url; continue; }
+      for (const auto& artifact : detail::kArtifacts) {
+        if (platform != artifact.platform && !(platform == "desktop" && artifact.desktop)) continue;
+        auto version = detail::AssetVersion(name, artifact);
+        // DevEco gives standalone HAPs these names even for a tagged release.
+        if (!combined && platform == "harmony-arm64" &&
+            (name == "entry-default-signed.hap" || name == "entry-default-unsigned.hap"))
+          version = tagged_version;
+        if (!detail::StableVersion(version) || ((artifact.desktop || !combined) && version != tagged_version)) continue;
+        if (!candidate || IsNewerVersion(candidate->version, version)) {
+          candidate = Release{tag, version, page, url, {}, detail::Text(release, "name"),
+                              detail::Text(release, "body"), detail::Text(release, "published_at")};
+        }
+      }
+    }
+    if (candidate && (!latest || IsNewerVersion(latest->version, candidate->version))) {
+      candidate->manifest_url = manifest_url;
+      latest = std::move(candidate);
+    }
+  }
+  return latest;
+}
+
+std::optional<Release> Select(std::string_view data, std::string_view platform) {
+  return SelectFromList(nlohmann::json::parse(data, nullptr, false), platform);
+}
+
+// An empty result object means no newer eligible build. Invalid metadata is a check failure.
+
+std::optional<Update> Check(std::string_view data, const std::string& installed,
+                                   std::string_view platform) {
+  const auto list = nlohmann::json::parse(data, nullptr, false);
+  if (!list.is_array() || !IsValidAppVersion(installed)) return std::nullopt;
+  const auto latest = SelectFromList(list, platform);
+  if (latest) {
+    VersionInfo info;
+    info.version = latest->version;
+    if (const auto version = AvailableAppUpdate(installed, info)) return Update{*version, latest->page_url};
+  }
+  return Update{};
+}
+}  // namespace crossdesk::github_release

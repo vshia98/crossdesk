@@ -13,7 +13,7 @@ fi
 SCRIPT_DIR="${0:A:h}"
 IOS_DIR="${SCRIPT_DIR:h}"
 REPO_DIR="${IOS_DIR:h:h}"
-MINIRTC_DIR="${REPO_DIR}/deps/submodules/minirtc"
+MINIRTC_PROJECT="${REPO_DIR}/deps/submodules"
 CONFIG_NAME="${CONFIGURATION:-Debug}"
 MODE="${CONFIG_NAME:l}"
 MINIRTC_ENABLE_AOM="${MINIRTC_ENABLE_AOM:-false}"
@@ -194,8 +194,8 @@ configure_xmake() {
 # directory. Xcode does not guarantee that directory for build phases, so keep
 # configuration, compilation and inspection anchored to the MiniRTC project.
 (
-  cd "${MINIRTC_DIR}"
-  configure_xmake "${MINIRTC_DIR}" "${MINIRTC_BUILD_DIR}" \
+  cd "${MINIRTC_PROJECT}"
+  configure_xmake "${MINIRTC_PROJECT}" "${MINIRTC_BUILD_DIR}" \
     --as="${XMAKE_TOOLCHAIN_BIN}/clang" --USE_CUDA=false \
     --MINIRTC_ENABLE_AOM="${MINIRTC_ENABLE_AOM}"
 )
@@ -215,9 +215,9 @@ if [[ "${CONFIGURE_ONLY}" == true ]]; then
 fi
 
 (
-  cd "${MINIRTC_DIR}"
+  cd "${MINIRTC_PROJECT}"
   print "Building MiniRTC for ${SDK_NAME} (${MODE})"
-  run_xmake b -P "${MINIRTC_DIR}" "${XMAKE_LOG_FLAGS[@]}" minirtc
+  run_xmake b -P "${MINIRTC_PROJECT}" "${XMAKE_LOG_FLAGS[@]}" minirtc
 )
 
 if [[ ! -f "${MINIRTC_LIBRARY}" ]]; then
@@ -239,8 +239,8 @@ fi
 
 # Xmake owns the package hashes, so query its resolved target instead of
 # embedding machine-specific ~/.xmake paths in the Xcode project.
-TARGET_INFO="$(cd "${MINIRTC_DIR}" && TERM=dumb NO_COLOR=1 \
-  run_xmake show -P "${MINIRTC_DIR}" -t minirtc)"
+TARGET_INFO="$(cd "${MINIRTC_PROJECT}" && TERM=dumb NO_COLOR=1 \
+  run_xmake show -P "${MINIRTC_PROJECT}" -t minirtc)"
 CLEAN_INFO="$(print -r -- "${TARGET_INFO}" | sed $'s/\033\\[[0-9;]*[[:alpha:]]//g')"
 LINK_DIRS=("${(@f)$(print -r -- "${CLEAN_INFO}" | sed -nE 's|.*-> (/.*)/lib -> package.*|\1/lib|p' | sort -u)}")
 

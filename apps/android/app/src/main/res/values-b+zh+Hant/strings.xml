@@ -411,4 +411,7 @@
     <string name="text_ff7241ff93bd6907" formatted="false">"輸入 IP 或網域名稱，可指定連接埠"</string>
     <string name="text_f36b579d49cdc4c1" formatted="false">"請輸入有效的 IP 或網域名稱"</string>
     <string name="text_8d6b894fd86867bb" formatted="false">"請檢查區域網路、本機名稱解析與網路權限"</string>
+    <string name="text_8dabb8666dac66d2" formatted="false">"僅 IP 直連"</string>
+    <string name="text_df561a8568eec2d5" formatted="false">"使用裝置 ID 連線需要設定自架伺服器"</string>
+    <string name="text_0da8bcaff3326822" formatted="false">"請輸入自架伺服器位址"</string>
 </resources>

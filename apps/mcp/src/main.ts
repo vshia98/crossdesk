@@ -62,7 +62,7 @@ async function setup(store: DeviceStore, view?: string) {
     const device = previous?.device_id ?? (await question("9 位设备 ID："));
     const server =
       previous?.server ??
-      ((await question(`服务器 [${config.server}]：`)) || config.server);
+      ((await question(`自建信令服务器${config.server ? " [" + config.server + "]" : ""}：`)) || config.server);
     const port =
       previous?.port ??
       Number((await question(`端口 [${config.port}]：`)) || config.port);

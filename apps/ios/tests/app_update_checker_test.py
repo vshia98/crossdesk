@@ -24,23 +24,24 @@ final class Fixture {
     var cancellations = 0
     var time = Date(timeIntervalSince1970: 0)
     lazy var checker = AppUpdateChecker(currentVersion: "0.0.1",
-        bundleIdentifier: "com.chunkdash.crossdesk", appStoreID: "6828859211", systemVersion: "17.0",
+        compare: { installed, bytes in
+            guard let value = String(data: bytes, encoding: .utf8) else { return nil }
+            return value == installed ? ["version": "", "url": ""] :
+                ["version": value, "url": "https://github.com/vshia98/crossdesk/releases/tag/ios-v" + value]
+        },
         fetch: { completion in
         self.replies.append(completion)
         return { self.cancellations += 1 }
     }, now: { self.time })
     func reply(_ value: String?) {
-        replies.last!(value.map { version in
-            try! JSONSerialization.data(withJSONObject: ["resultCount": 1, "results": [[
-                "wrapperType": "software", "bundleId": "com.chunkdash.crossdesk",
-                "trackId": 6828859211, "version": version, "minimumOsVersion": "16.0"
-            ]]])
-        })
+        replies.last!(value.map { Data($0.utf8) })
     }
 }
 @main
 enum Tests {
     @MainActor static func main() {
+        expect(AppUpdateChecker.installedVersion(marketing: "1.7.6", tag: "v1.7.6-2-20261128") == "1.7.6-2-20261128", "Keep the installed release patch")
+        expect(AppUpdateChecker.installedVersion(marketing: "1.7.6", tag: "ios-v2.0.0") == "1.7.6", "Use local marketing version for unrelated tags")
         let f = Fixture()
         f.checker.checkNow()
         expect(f.replies.isEmpty, "No checks without consent and foreground")

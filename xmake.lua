@@ -127,7 +127,7 @@ if build_cli then
         add_requireconfs("**.openssl", "**.openssl3",
             {version = "3.3.2", system = false, override = true})
         includes(path.join(source_dir, "deps/thirdparty/openssl"))
-        includes(path.join(source_dir, "deps/submodules/minirtc"))
+        includes(path.join(source_dir, "deps/submodules"))
     end
     includes(path.join(source_dir, "apps/cli/xmake.lua"))
 end

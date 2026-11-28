@@ -1,182 +1,68 @@
-/*
- * @Author: DI JUNKUN
- * @Date: 2025-11-11
- * Copyright (c) 2025 by DI JUNKUN, All Rights Reserved.
- */
-
 #include "version_checker.h"
 
-#include <httplib.h>
+#include <github_release.h>
 #include <nlohmann/json.hpp>
 
+#include "github_release_http.h"
 #include "rd_log.h"
-#include "linux_update_download.h"
 #ifndef __OHOS__
 #include "updater/update_core.h"
 #include "updater/update_platform.h"
 #endif
 
-#include <cstdlib>
-#include <filesystem>
-#include <string>
-#include <vector>
-
 namespace crossdesk {
 
-namespace {
-
-void LogHttpError(const httplib::Result& result) {
-  LOG_WARN("Failed to fetch version.json: error={}, message={}",
-           static_cast<int>(result.error()), httplib::to_string(result.error()));
-#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
-  LOG_WARN("version.json SSL error={}, OpenSSL error={}", result.ssl_error(),
-           result.ssl_openssl_error());
-#endif
-}
-
-#if defined(CPPHTTPLIB_OPENSSL_SUPPORT) && defined(__linux__)
-bool PathExists(const std::string& path) {
-  if (path.empty()) {
-    return false;
-  }
-
-  std::error_code ec;
-  return std::filesystem::exists(path, ec);
-}
-
-std::string GetEnvPathIfExists(const char* key) {
-  const char* value = std::getenv(key);
-  if (!value) {
-    return "";
-  }
-
-  const std::string path = value;
-  return PathExists(path) ? path : "";
-}
-
-std::string FindFirstExistingPath(
-    const std::vector<std::string>& candidates) {
-  for (const auto& candidate : candidates) {
-    if (PathExists(candidate)) {
-      return candidate;
-    }
-  }
-  return "";
-}
-
-void ConfigureLinuxCaCerts(httplib::Client* cli) {
-  const std::string ca_file = [&]() {
-    const std::string env_path = GetEnvPathIfExists("SSL_CERT_FILE");
-    if (!env_path.empty()) {
-      return env_path;
-    }
-
-    return FindFirstExistingPath({
-        "/etc/ssl/certs/ca-certificates.crt",
-        "/etc/pki/tls/certs/ca-bundle.crt",
-        "/etc/ssl/cert.pem",
-        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-    });
-  }();
-
-  const std::string ca_dir = [&]() {
-    const std::string env_path = GetEnvPathIfExists("SSL_CERT_DIR");
-    if (!env_path.empty()) {
-      return env_path;
-    }
-
-    return FindFirstExistingPath({
-        "/etc/ssl/certs",
-        "/etc/pki/tls/certs",
-        "/etc/openssl/certs",
-    });
-  }();
-
-  if (ca_file.empty() && ca_dir.empty()) {
-    LOG_WARN("No Linux CA bundle found for version.json request; relying on OpenSSL defaults");
-    return;
-  }
-
-  cli->set_ca_cert_path(ca_file, ca_dir);
-  LOG_DEBUG("Configured version.json TLS CA bundle: file={}, dir={}",
-            ca_file.empty() ? "<none>" : ca_file,
-            ca_dir.empty() ? "<none>" : ca_dir);
-}
-#endif
-
-}  // namespace
-
 std::optional<VersionInfo> CheckUpdate() {
-  httplib::Client cli("https://version.crossdesk.cn");
-
-  cli.set_connection_timeout(5);
-  cli.set_read_timeout(5);
-  cli.set_write_timeout(5);
-  cli.set_max_timeout(15000);
-  cli.set_follow_location(true);
-
-#if defined(CPPHTTPLIB_OPENSSL_SUPPORT) && defined(__linux__)
-  ConfigureLinuxCaCerts(&cli);
-#endif
-
-  auto res = cli.Get("/version.json");
-  if (res) {
-    if (res->status == 200) {
-      try {
-        const auto manifest = nlohmann::json::parse(res->body);
-        auto info = ParseVersionInfo(manifest);
-        if (info) {
-#if defined(__OHOS__)
-          // A Linux package cannot be installed by Harmony's package manager.
-          // Until the manifest has a Harmony artifact, use the release website.
-          info->download_url = "https://crossdesk.cn";
-#elif defined(__linux__)
-          std::string architecture;
-#if defined(__x86_64__)
-          architecture = "amd64";
-#elif defined(__aarch64__)
-          architecture = "arm64";
-#endif
-          std::error_code error;
-          const auto executable = std::filesystem::read_symlink("/proc/self/exe", error);
-          info->download_url = LinuxUpdateDownloadUrl(
-              manifest, *info, architecture,
-              error ? std::filesystem::path{} : executable.parent_path());
-#endif
-#ifndef __OHOS__
-          const auto platform = updater::PlatformKey(updater::ExecutablePath(),
-#if CROSSDESK_PORTABLE
-                                                     true
-#else
-                                                     false
-#endif
-          );
-#if !defined(__linux__)
-          info->download_url = updater::DownloadUrl(manifest.dump(), platform, info->version);
-#endif
-#if !CROSSDESK_PORTABLE
-          if (updater::DownloadUrl(manifest.dump(), platform, info->version) != "https://crossdesk.cn")
-            info->update_envelope = updater::SignedDownload(manifest.dump(), platform);
-#endif
-#endif
-          LOG_INFO("Fetched version.json: latest_version={}, releaseDate={}, patch={}",
-                   info->version, info->release_date, info->patch);
-        } else {
-          LOG_WARN("version.json does not contain a valid version");
-        }
-        return info;
-      } catch (const std::exception& e) {
-        LOG_WARN("Failed to parse version.json: {}", e.what());
-        return std::nullopt;
-      }
-    } else {
-      LOG_WARN("Failed to fetch version.json: HTTP status={}", res->status);
-      return std::nullopt;
-    }
-  } else {
-    LogHttpError(res);
+  constexpr std::string_view origin = "https://api.github.com";
+  const std::string path = std::string(github_release::kListUrl).substr(origin.size());
+  httplib::Client client{std::string(origin)};
+  github_http::Configure(client, 15000);
+  std::string body;
+  const auto response = client.Get(path, {{"Accept", "application/vnd.github+json"}},
+      [](const httplib::Response& headers) { return headers.status == 200; },
+      [&](const char* data, size_t length) {
+        if (length > 16 * 1024 * 1024 - body.size()) return false;
+        body.append(data, length);
+        return true;
+      });
+  if (!response || response->status != 200) {
+    LOG_WARN("Could not read the GitHub Releases API");
     return std::nullopt;
   }
+  std::string platform;
+#ifndef __OHOS__
+  platform = updater::PlatformKey(updater::ExecutablePath(),
+#if CROSSDESK_PORTABLE
+                                 true
+#else
+                                 false
+#endif
+  );
+#endif
+  const auto release = github_release::Select(body, platform.empty() ? "desktop" : platform);
+  if (!release) {
+    if (!nlohmann::json::parse(body, nullptr, false).is_array()) return std::nullopt;
+    return VersionInfo{};
+  }
+  VersionInfo info;
+  info.version = release->version;
+  info.release_name = release->name;
+  info.release_notes = release->notes;
+  info.release_date = release->published_at.substr(0, 10);
+  info.download_url = platform.empty() ? release->page_url : release->asset_url;
+#if !defined(__OHOS__) && !CROSSDESK_PORTABLE
+  if (!platform.empty() && !updater::PublicKey().empty() && !release->manifest_url.empty()) {
+    std::string manifest;
+    if (github_http::GetAsset(release->manifest_url, [&](const char* data, size_t length) {
+          if (length > 1024 * 1024 - manifest.size()) return false;
+          manifest.append(data, length);
+          return true;
+        }, 15000)) {
+      info.update_envelope = updater::SignedDownload(manifest, platform, info.version, release->asset_url);
+    }
+  }
+#endif
+  return info;
 }
 
 }  // namespace crossdesk

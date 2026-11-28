@@ -1037,6 +1037,7 @@ crossdesk-cli doctor [--json]
 crossdesk-cli bridge --stdio [--password-fd 3] [--server host] [--port 9099]
 crossdesk-cli agent --stdio [--password-fd 3] [--video-ws] [--server host] [--port 9099]
 
+Supply your self-hosted signaling server with --server or the CROSSDESK_SERVER environment variable.
 Connect by device ID: read-only and silent by default; hidden password prompt on the local terminal.
 Read-only: c enables control; q or Ctrl+C quits; ? shows local commands.
 Ctrl+] enters persistent local mode: c selects control on return; q quits; Esc/Ctrl+C returns.
@@ -1110,6 +1111,7 @@ int main(int argc, char **argv) {
       i = 1;
     }
     SessionOptions options;
+    options.host = Env("CROSSDESK_SERVER");
     std::string renderer = "auto", device;
     AnsiDetail detail = AnsiDetail::Quadrant;
     double zoom = 1, cell_aspect = 0;
@@ -1180,6 +1182,8 @@ int main(int argc, char **argv) {
           throw std::invalid_argument("unsupported option");
       }
     }
+    if (command == "view" && options.host.empty())
+      throw std::invalid_argument("set --server or CROSSDESK_SERVER to your self-hosted signaling server");
     if (renderer != "auto" && renderer != "ansi" && renderer != "kitty" &&
         renderer != "sixel")
       throw std::invalid_argument("unknown renderer");

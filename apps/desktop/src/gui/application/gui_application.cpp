@@ -102,6 +102,7 @@
 #include "rd_log.h"
 #include "server_window_state.h"
 #include "signal_server_settings.h"
+#include "allowed_endpoint.h"
 #include <minirtc.h>
 #include "ui/announcement_text.h"
 #include "ui/model_update.h"
@@ -2262,7 +2263,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_open_manual_download([this] {
     const auto& latest = update_checker_->latest();
     OpenUrl(latest && !latest->download_url.empty() ? latest->download_url
-                                                   : "https://crossdesk.cn");
+                                                   : kReleasePage);
   });
   main->on_open_download([this, main] {
 #if CROSSDESK_HAS_UPDATER
@@ -2300,7 +2301,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     const std::string link(url);
     if (link.starts_with("https://")) OpenUrl(link);
   });
-  main->on_open_website([this] { OpenUrl("https://crossdesk.cn"); });
+  main->on_open_website([this] { OpenUrl("https://github.com/vshia98/crossdesk"); });
   main->on_open_feedback_github([this, main] {
     if (!OpenUrl("https://github.com/kunkundi/crossdesk/issues/new/choose")) {
       main->set_feedback_succeeded(false);
@@ -3097,8 +3098,8 @@ void GuiApplication::PollUpdateCheck() {
       update_checker_->status() == UpdateChecker::Status::Failed) {
     return;
   }
-  const auto& info = *update_checker_->latest();
-  latest_version_ = "v" + info.version;
+  const auto info = update_checker_->latest().value_or(VersionInfo{});
+  latest_version_ = info.version.empty() ? "" : "v" + info.version;
   release_name_ = info.release_name;
   release_notes_ = info.release_notes;
   release_date_ = info.release_date;
@@ -5147,7 +5148,7 @@ bool GuiApplication::ValidateSelfHostedSettingsFromUi(bool gallery_window) {
   auto& main = ui_->Window(gallery_window);
   const auto input = std::string(main->get_server_host());
   MiniRtcSignalServerAddress address{};
-  if (MiniRtcParseSignalServerAddress(input.data(), input.size(), &address) != 0) {
+  if (!ParseAllowedSignalServer(input, address)) {
     main->set_self_host_settings_error(UiText(
         localization::self_hosted_address_invalid[localization_language_index_]));
     return false;
@@ -5933,7 +5934,7 @@ void GuiApplication::PollDiagnosticExport() {
 }
 
 bool GuiApplication::OpenUrl(const std::string& url) {
-  return SDL_OpenURL(url.c_str());
+  return IsAllowedWebLink(url) && SDL_OpenURL(url.c_str());
 }
 
 void GuiApplication::SyncAudioPlayback() {

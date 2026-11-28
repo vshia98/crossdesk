@@ -14,7 +14,7 @@
 namespace crossdesk {
 
 // Include the identity namespace as well as the effective endpoint. Editing
-// an inactive self-hosted endpoint must not disconnect the public server.
+// an inactive self-hosted endpoint does not enable signaling.
 inline auto GetSignalServerSettings(const ConfigCenter& config) {
   const bool self_hosted = config.IsSelfHosted();
   return std::make_tuple(

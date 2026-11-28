@@ -96,6 +96,9 @@ elif args[0] == "show":
 
     def test_noop_preserves_archives_and_manifest(self):
         self.run_build()
+        # iOS must compile MiniRTC through the same network-policy wrapper as desktop.
+        first_config = self.config_calls()[0]
+        self.assertTrue(Path(first_config[first_config.index("-P") + 1]).samefile(self.root / "deps/submodules"))
         manifest = self.ios / ".xmake/wire-work/xmake.lua"
         old_times = (self.output.stat().st_mtime_ns, manifest.stat().st_mtime_ns)
         self.run_build()

@@ -23,7 +23,7 @@ async function connect(client: TerminalClient) {
     const device = devices.find((d: Data) => d.device_alias === selected);
     const args: Data = device ? { device_alias: selected } : {
       device_id: selected,
-      server: (await ask(`服务器 [${defaults.server}]：`)) || defaults.server,
+      server: (await ask(`自建信令服务器${defaults.server ? " [" + defaults.server + "]" : ""}：`)) || defaults.server,
       port: Number((await ask(`端口 [${defaults.port}]：`)) || defaults.port),
     };
     args.mode = (await ask("允许 Agent 操作？[y/N]：")).toLowerCase() === "y" ? "control" : "observe";

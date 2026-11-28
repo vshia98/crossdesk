@@ -8,6 +8,7 @@ import {
   equal,
   parse,
   uiConnect,
+  host,
   unlockPassword,
   type Data,
   type Panel,
@@ -469,6 +470,7 @@ export class Sessions {
       throw new Failure("UNLOCK_CREDENTIAL_REQUIRED");
     if (p.unlock_password && !p.remember_unlock_password)
       throw new Failure("SAVE_UNLOCK_REQUIRED");
+    if (!host.safeParse(d.server).success) throw new Failure("SELF_HOSTED_SERVER_REQUIRED");
     let password = p.password ?? (await this.store.password(d));
     p.password = undefined;
     // Persist only after successful authentication, avoiding poisoned saved passwords.
@@ -505,6 +507,7 @@ export class Sessions {
     initialControl = mode === "control",
   ): Promise<Data> {
     if (this.closing) throw new Failure("SESSION_CLOSED");
+    if (!host.safeParse(d.server).success) throw new Failure("SELF_HOSTED_SERVER_REQUIRED");
     const established = [...this.active.values()].filter((s) => !s.connecting && !s.closing).length;
     if (established + this.connecting.size >= 8) throw new Failure("SESSION_LIMIT");
     const controller = new AbortController();

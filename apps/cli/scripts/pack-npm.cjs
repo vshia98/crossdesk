@@ -152,8 +152,7 @@ try {
   for (const entry of ['apps/cli', 'apps/desktop/xmake',
                        'libs/controller/include',
                        'libs/controller/src', 'libs/terminal', 'libs/wire/include',
-                       'libs/wire/src', 'deps/submodules/minirtc',
-                       'deps/submodules/xmake.lua', 'deps/thirdparty', 'xmake.lua',
+                       'libs/wire/src', 'deps/submodules', 'deps/thirdparty', 'xmake.lua',
                        'LICENSE', '.gitmodules'])
     copy(entry, path.join(native, 'source', entry));
   json(path.join(native, 'build-info.json'), { version, ...info });

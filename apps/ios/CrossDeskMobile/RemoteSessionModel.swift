@@ -270,31 +270,12 @@ private final class RemoteAudioPlayer {
     }
 }
 
-struct SignalServerConfiguration: Equatable {
-    let host: String
-    let signalPort: Int
-
-    var historyEndpoint: String { CrossDeskRTCBridge.historyEndpoint(host, port: signalPort) }
+private extension SignalServerConfiguration {
+    // Preserve the original local history and Keychain scope for direct connections.
+    var historyEndpoint: String {
+        host.isEmpty ? "api.crossdesk.cn:9099" : CrossDeskRTCBridge.historyEndpoint(host, port: signalPort)
+    }
     var history: ConnectionHistory { ConnectionHistory(endpoint: historyEndpoint) }
-
-    static let official = Self(host: "api.crossdesk.cn", signalPort: 9099)
-    private static let customServerKey = "crossdesk.mobile.custom-signal-server"
-
-    static func loadCustom() -> Self? {
-        guard let saved = UserDefaults.standard.dictionary(forKey: customServerKey),
-              let host = (saved["host"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !host.isEmpty,
-              let port = saved["port"] as? Int, (1...65535).contains(port) else { return nil }
-        return Self(host: host, signalPort: port)
-    }
-
-    static func saveCustom(_ server: Self?) {
-        if let server {
-            UserDefaults.standard.set(["host": server.host, "port": server.signalPort], forKey: customServerKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: customServerKey)
-        }
-    }
 }
 
 final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDelegate {
@@ -308,7 +289,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var thumbnailCleanupError: String?
     private var thumbnailGeneration = UUID()
 
-    @Published private(set) var customServer = SignalServerConfiguration.loadCustom()
+    @Published private(set) var customServer = SignalServerConfiguration.loadCustom(
+        allowedHost: CrossDeskRTCBridge.isAllowedSignalAddress
+    )
     @Published var mouseControlMode = MouseControlMode.saved {
         didSet { mouseControlMode.save() }
     }
@@ -354,7 +337,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var transferProgress = 0.0
     @Published private(set) var receivedFileURL: URL?
     @Published private(set) var frameCount: UInt64 = 0
-    @Published private(set) var history = SignalServerConfiguration.official.history
+    @Published private(set) var history = SignalServerConfiguration.directOnly.history
     @Published private(set) var recentConnections: [RecentConnection] = []
     private var activeHistory: ConnectionHistory?
     private var pendingCaptures: [String: UUID] = [:]
@@ -368,7 +351,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private let networkPath = NWPathMonitor()
     let pictureInPicture = RemotePictureInPicture()
     let announcements = AnnouncementInbox()
-    let appUpdates = AppUpdateChecker()
+    let appUpdates = AppUpdateChecker(currentVersion: AppUpdateChecker.installedVersion(
+        marketing: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+        tag: SourceMetadata.bundled.flatMap { $0.isModified ? nil : $0.tag }
+    ), compare: { version, releases in
+        CrossDeskRTCBridge.checkRelease(installed: version, releases: releases, platform: "ios-arm64")
+    })
     private var appIsActive = false
     private lazy var audioPlayer = RemoteAudioPlayer()
     private var activeRemoteID = ""
@@ -377,7 +365,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var remoteHostInfoReceived = false
     private var remoteVersionCheckAttempted = false
     private var remoteVersionCheckGeneration = UUID()
-    private var remoteVersionCheckTask: URLSessionDataTask?
+    private var cancelRemoteVersionCheck: (() -> Void)?
     private static let remoteUpdateNotice = NSLocalizedString("被控端版本过低，请升级到最新版本。", comment: "")
     private var pendingRememberPassword = false
     private var expectedHostKey = ""
@@ -434,7 +422,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     override init() {
         super.init()
-        history = (customServer ?? .official).history
+        history = (customServer ?? .directOnly).history
         history.adoptLegacyHistory()
         recentConnections = history.load()
         RecentConnectionStore.removeLegacyThumbnails()
@@ -471,10 +459,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     deinit {
+        cancelRemoteVersionCheck?()
         networkPath.cancel()
         privacyTimer?.invalidate()
         presenceTimer?.invalidate()
-        remoteVersionCheckTask?.cancel()
     }
 
     var privacyNoticeVisible: Bool { privacyNotice.isVisible }
@@ -568,10 +556,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func setCustomServer(_ server: SignalServerConfiguration?) {
+        if let server, !CrossDeskRTCBridge.isAllowedSignalAddress(server.host) { return }
         guard server != customServer else { return }
         SignalServerConfiguration.saveCustom(server)
         customServer = server
-        let selected = (server ?? .official).history
+        let selected = (server ?? .directOnly).history
         if selected != history {
             if !canStartConnection { resetConnection() }
             if bridgeConfiguration != nil {
@@ -597,7 +586,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             signalStatus = NSLocalizedString("等待隐私授权", comment: ""); signalHasError = false
             return false
         }
-        let selected = customServer ?? .official
+        let selected = customServer ?? .directOnly
         // Keep the live peer for equivalent spellings of the same endpoint.
         let configuration = bridgeConfiguration.flatMap {
             $0.historyEndpoint == selected.historyEndpoint ? $0 : nil
@@ -607,7 +596,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             signalConnected = false
             localIdentity = ""
             announcements.reset()
-            signalStatus = NSLocalizedString("正在连接信令服务", comment: ""); signalHasError = false
+            signalStatus = configuration.host.isEmpty
+                ? NSLocalizedString("仅 IP 直连", comment: "")
+                : NSLocalizedString("正在连接信令服务", comment: "")
+            signalHasError = false
             stopPresenceMonitoring()
             invalidatePresence()
             cancelPendingPresenceConnection()
@@ -621,7 +613,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func connectionTarget(_ input: String) -> String? {
-        if input.range(of: "^[0-9]{9}$", options: .regularExpression) != nil { return input }
+        if input.range(of: "^[0-9]{9}$", options: .regularExpression) != nil {
+            guard customServer != nil else {
+                connectionFailureMessage = NSLocalizedString("设备 ID 连接需要设置自建服务器", comment: "")
+                return nil
+            }
+            return input
+        }
         if let endpoint = CrossDeskRTCBridge.directEndpoint(input) { return endpoint }
         connectionFailureMessage = NSLocalizedString("请输入设备 ID、IP 或域名", comment: "")
         return nil
@@ -808,8 +806,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     private func resetRemoteHostInfo() {
         remoteServiceAvailable = false
-        remoteVersionCheckTask?.cancel()
-        remoteVersionCheckTask = nil
+        cancelRemoteVersionCheck?()
+        cancelRemoteVersionCheck = nil
         remoteVersionCheckGeneration = UUID()
         remoteVersionCheckAttempted = false
         remoteAppVersion = ""
@@ -828,32 +826,18 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             remoteUpdateMessage = Self.remoteUpdateNotice
             return
         }
+        let installed = remoteAppVersion
         let generation = remoteVersionCheckGeneration
-        let appVersion = remoteAppVersion
-        // Only public release metadata is fetched; no peer ID or version is sent.
-        let url = URL(string: "https://version.crossdesk.cn/version.json")!
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
-                                 timeoutInterval: 15)
-        remoteVersionCheckTask = URLSession.shared.dataTask(with: request) {
-            [weak self] data, response, error in
-            let latest: String?
-            if error == nil, let data,
-               (response as? HTTPURLResponse)?.statusCode == 200 {
-                latest = CrossDeskRTCBridge.availableUpdate(appVersion: appVersion,
-                                                            releaseJSON: data)
-            } else {
-                latest = nil
-            }
-            DispatchQueue.main.async { [weak self] in
-                guard let self,
-                      self.remoteVersionCheckGeneration == generation,
-                      self.isConnected else { return }
-                self.remoteVersionCheckTask = nil
-                guard latest != nil else { return }
+        cancelRemoteVersionCheck = AppUpdateChecker.fetchReleases { [weak self] data in
+            guard let self, self.hasNetworkConsent, self.isConnected,
+                  self.remoteVersionCheckGeneration == generation else { return }
+            self.cancelRemoteVersionCheck = nil
+            if let data, let update = CrossDeskRTCBridge.checkRelease(
+                installed: installed, releases: data, platform: "desktop"
+            ), let version = update["version"], !version.isEmpty {
                 self.remoteUpdateMessage = Self.remoteUpdateNotice
             }
         }
-        remoteVersionCheckTask?.resume()
     }
 
     func savedPassword(for remoteID: String) -> String {

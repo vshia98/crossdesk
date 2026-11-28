@@ -4,7 +4,9 @@ import { common, wantAgent } from '@kit.AbilityKit';
 import { PiPWindow, window, display } from '@kit.ArkUI';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { picker, fileIo as fs, fileUri } from '@kit.CoreFileKit';
+import { url } from '@kit.ArkTS';
 import { http } from '@kit.NetworkKit';
+import bridge from 'libcrossdesk.so';
 import { isAnnouncementURL } from './AnnouncementText';
 
 export class MobileLifecycle {
@@ -28,7 +30,10 @@ export class MobilePlatform {
   private foreground: boolean = true;
   choosing: boolean = false;
   pipActive: boolean = false;
-  private requests: http.HttpRequest[] = [];
+  private versionRequest?: http.HttpRequest;
+  private versionPending?: Promise<string | undefined>;
+  private releases?: string;
+  private releasesAt: number = 0;
   readonly context: common.UIAbilityContext;
   private ended: (reason: string) => void;
   private release: () => void;
@@ -189,22 +194,41 @@ export class MobilePlatform {
     } catch { if (generation === this.generation) this.feedback(tr("文件保存失败，请重试")); }
     finally { if (generation === this.generation) this.setChoosing(false); }
   }
-  async version(): Promise<string | undefined> {
-    const request = http.createHttp(); this.requests.push(request);
-    try {
-      const response = await request.request('https://version.crossdesk.cn/version.json', {
-        method: http.RequestMethod.GET, connectTimeout: 15000, readTimeout: 15000,
-        expectDataType: http.HttpDataType.STRING, usingCache: false, maxLimit: 256 * 1024
-      });
-      if (response.responseCode !== 200 || typeof response.result !== 'string' || response.result.length > 256 * 1024) return undefined;
-      return response.result;
-    } catch { return undefined; }
-    finally { this.requests = this.requests.filter((r: http.HttpRequest) => r !== request); request.destroy(); }
+  version(refresh: boolean = false): Promise<string | undefined> {
+    if (!refresh && this.releases !== undefined && Date.now() - this.releasesAt < 600000)
+      return Promise.resolve(this.releases);
+    if (this.versionPending) return this.versionPending;
+    let request: http.HttpRequest;
+    try { request = http.createHttp(); } catch { return Promise.resolve(undefined); }
+    this.versionRequest = request;
+    const pending = this.fetchReleases(request).finally(() => {
+      if (this.versionRequest === request) {
+        this.versionRequest = undefined; this.versionPending = undefined; request.destroy();
+      }
+    });
+    this.versionPending = pending;
+    return pending;
   }
-  cancelRequests(): void { for (const request of this.requests) request.destroy(); this.requests = []; }
-  openLink(url: string): void {
-    if (!isAnnouncementURL(url)) return;
-    this.context.startAbility({ action: 'ohos.want.action.viewData', uri: url }).catch(() => this.feedback(tr("无法打开网页")));
+  private async fetchReleases(request: http.HttpRequest): Promise<string | undefined> {
+    try {
+      const response = await request.request(bridge.mobileReleaseListURL, {
+        method: http.RequestMethod.GET, connectTimeout: 15000, readTimeout: 15000,
+        header: { 'Accept': 'application/vnd.github+json', 'User-Agent': 'CrossDesk-Harmony' },
+        expectDataType: http.HttpDataType.STRING, usingCache: false, maxLimit: 16 * 1024 * 1024
+      });
+      if (request !== this.versionRequest || response.responseCode !== 200 || typeof response.result !== 'string')
+        return undefined;
+      this.releases = response.result; this.releasesAt = Date.now(); return response.result;
+    } catch { return undefined; }
+  }
+  cancelRequests(): void {
+    this.versionRequest?.destroy(); this.versionRequest = undefined; this.versionPending = undefined;
+  }
+  openLink(address: string): void {
+    if (!isAnnouncementURL(address)) return;
+    try { if (!bridge.mobileAllowedHost(new url.URL(address).hostname)) return; }
+    catch { return; }
+    this.context.startAbility({ action: 'ohos.want.action.viewData', uri: address }).catch(() => this.feedback(tr("无法打开网页")));
   }
 }
 export interface PreparedFile { path: string; name: string; }

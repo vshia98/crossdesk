@@ -19,6 +19,8 @@ CrossDesk 的终端主控客户端，源码位于本仓库的 `apps/cli`。通�
 
 ## 安装与连接
 
+此分支使用自建信令。运行下列连接命令前，将环境变量 `CROSSDESK_SERVER` 设为自己的服务器地址，或为 CLI 指定 `--server <主机名>`。本分支的隐私改动随本分支构建分发；下列上游 npm 包按各自的发布版本运行。
+
 ### 通过 npm 安装
 
 需要 **Node.js 22 或以上**和 npm。统一入口为 [@chunkdash/crossdesk-cli](https://www.npmjs.com/package/@chunkdash/crossdesk-cli)，分发目标为 macOS / Linux（x64、arm64）和 Windows（x64）。安装时自动选择对应的原生程序，无需 Xmake 或 C++ 编译工具链：

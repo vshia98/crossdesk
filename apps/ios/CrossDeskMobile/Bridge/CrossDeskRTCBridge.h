@@ -165,9 +165,11 @@ typedef struct {
 @property(nonatomic, weak, nullable) id<CrossDeskRTCBridgeDelegate> delegate;
 
 // Uses the same release/patch ordering as the desktop controller.
-+ (nullable NSString *)availableUpdateForAppVersion:(NSString *)appVersion
-                                       releaseJSON:(NSData *)releaseJSON
-    NS_SWIFT_NAME(availableUpdate(appVersion:releaseJSON:));
++ (nullable NSDictionary<NSString *, NSString *> *)checkReleaseForInstalled:(NSString *)installed
+                                                                    releases:(NSData *)releases
+                                                                    platform:(NSString *)platform
+    NS_SWIFT_NAME(checkRelease(installed:releases:platform:));
++ (BOOL)isAllowedSignalAddress:(NSString *)address NS_SWIFT_NAME(isAllowedSignalAddress(_:));
 
 - (void)configureWithSignalHost:(NSString *)host
                      signalPort:(NSInteger)signalPort;

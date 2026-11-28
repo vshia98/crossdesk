@@ -23,7 +23,7 @@ public class AppUpdateCheckerTest {
         int cancelled;
         final List<Consumer<byte[]>> replies = new ArrayList<>();
         final AppUpdateChecker checker = new AppUpdateChecker("1.6.0", this,
-                (version, data) -> new String(data, StandardCharsets.UTF_8), () -> {});
+                (version, data) -> new String[]{new String(data, StandardCharsets.UTF_8), "https://github.com/vshia98/crossdesk/releases"}, () -> {});
         public RemoteVersionCheck.Cancellation fetch(Consumer<byte[]> reply) {
             replies.add(reply); return () -> cancelled++;
         }
@@ -67,12 +67,16 @@ public class AppUpdateCheckerTest {
     }
 
     @Test public void nativeParserSeparatesMobileFromDesktopAndInvalidMetadata() {
-        byte[] manifest = "{\"latest_version\":\"99.0.0\",\"patch\":99,\"downloads\":{\"ios-arm64\":{\"version\":\"0.0.2\"},\"android-arm64\":{\"version\":\"1.6.0-2-20261002\"}}}".getBytes(StandardCharsets.UTF_8);
-        assertEquals("1.6.0-2", NativeSession.nCheckMobileUpdate("1.6.0", manifest));
-        assertEquals("", NativeSession.nCheckMobileUpdate("1.6.0-2", manifest));
-        assertEquals("", NativeSession.nCheckMobileUpdate("1.7.0", manifest));
-        assertNull(NativeSession.nCheckMobileUpdate("", manifest));
-        assertNull(NativeSession.nCheckMobileUpdate("1.6.0", "{\"version\":\"99.0.0\"}".getBytes(StandardCharsets.UTF_8)));
+        String tag = "android-v1.6.0-2-20261002";
+        byte[] releases = RemoteVersionCheckTest.feed(tag, "crossdesk-android-arm64-v1.6.0-2-20261002.apk");
+        String[] update = NativeSession.nCheckRelease("1.6.0", releases, "android-arm64");
+        assertEquals("1.6.0-2", update[0]);
+        assertEquals("https://github.com/vshia98/crossdesk/releases/tag/" + tag, update[1]);
+        assertEquals("", NativeSession.nCheckRelease("1.6.0-2", releases, "android-arm64")[0]);
+        assertEquals("", NativeSession.nCheckRelease("1.7.0", releases, "android-arm64")[0]);
+        assertEquals("", NativeSession.nCheckRelease("1.0", releases, "desktop")[0]);
+        assertNull(NativeSession.nCheckRelease("", releases, "android-arm64"));
+        assertNull(NativeSession.nCheckRelease("1.6.0", "{}".getBytes(StandardCharsets.UTF_8), "android-arm64"));
     }
 
     @Test public void settingsAndAboutReflectUpdatesWithoutReopeningThePage() {
@@ -87,7 +91,7 @@ public class AppUpdateCheckerTest {
                 List<Consumer<byte[]>> replies = new ArrayList<>();
                 AppUpdateChecker checker = new AppUpdateChecker("1.6.0",
                         reply -> { replies.add(reply); return () -> {}; },
-                        (version, data) -> new String(data, StandardCharsets.UTF_8),
+                        (version, data) -> new String[]{new String(data, StandardCharsets.UTF_8), "https://github.com/vshia98/crossdesk/releases"},
                         () -> invoke(activity, "renderAppUpdates"));
                 try {
                     var field = MainActivity.class.getDeclaredField("appUpdates");

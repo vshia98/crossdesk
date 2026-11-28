@@ -344,15 +344,22 @@ function setup_targets()
         add_files("apps/desktop/tests/slint_popup_render_test.cpp")
         add_rules("crossdesk.slint_runtime")
 
+    if not is_os("windows") then
+        target("desktop_network_endpoint_test")
+            set_kind("binary")
+            set_default(false)
+            add_packages("nlohmann_json")
+            add_deps("config_center", "crossdesk_wire", "minirtc")
+            add_files("apps/desktop/tests/network_endpoint_test.cpp")
+    end
+
     target("version_checker_test")
         set_kind("binary")
         set_default(false)
         add_packages("cpp-httplib", "nlohmann_json")
         add_deps("rd_log", "crossdesk_wire", "updater_core")
         add_includedirs("apps/desktop/src/version_checker")
-        add_files("apps/desktop/tests/version_checker_test.cpp",
-            "apps/desktop/src/version_checker/version_checker.cpp",
-            "apps/desktop/src/version_checker/linux_update_download.cpp")
+        add_files("apps/desktop/tests/version_checker_test.cpp")
         if is_os("macosx") then
             add_defines("CPPHTTPLIB_USE_CERTS_FROM_MACOSX_KEYCHAIN")
             add_frameworks("Security", "CoreFoundation")
@@ -580,7 +587,7 @@ function setup_targets()
     target("config_center")
         set_kind("object")
         add_packages("nlohmann_json")
-        add_deps("rd_log", "autostart")
+        add_deps("rd_log", "autostart", "crossdesk_wire")
         if is_os("linux") then
             add_deps("linux_runtime_daemon")
         elseif is_os("windows") then
