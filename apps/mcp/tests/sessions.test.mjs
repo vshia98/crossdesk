@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { Failure } from "../dist/common.js";
+import { Sessions } from "../dist/sessions.js";
+import { DeviceStore } from "../dist/store.js";
+
+async function recoveryFixture(t, attempts, restoreAudio) {
+  const directory = await mkdtemp(join(tmpdir(), "crossdesk-recovery-"));
+  const store = new DeviceStore(directory);
+  const sessions = new Sessions(store, "off");
+  t.after(async () => {
+    try { await sessions.close(); }
+    finally { await rm(directory, { recursive: true, force: true }); }
+  });
+  const device = { alias: "office", device_id: "123456789", server: "localhost", port: 9099 };
+  await store.save(device);
+  const deviceLock = "device:localhost:9099:123456789";
+  const old = {
+    id: "old", device, recoveryEnabled: true, recoveryAttempts: attempts,
+    mode: "control", desiredControl: true, audioEnabled: true,
+    status: { state: "failed", error: "connection_lost" },
+    native: { async close() {} }, release: await store.lock(deviceLock),
+  };
+  sessions.active.set(old.id, old);
+  const view = sessions.create("off", device.alias);
+  const closed = [];
+  let connections = 0;
+  // Replace the connection handshake. Use the same exclusive device lock as
+  // a native session so a leaked connection prevents the next attempt.
+  t.mock.method(sessions, "connectSaved", async () => {
+    const release = await store.lock(deviceLock);
+    const attempt = ++connections;
+    const id = `replacement-${attempt}`;
+    const status = { state: "ready", display: 0 };
+    const native = {
+      async request(method) {
+        if (method === "audio") return restoreAudio(attempt);
+        assert.equal(method, "status");
+        return status;
+      },
+      async close() { closed.push(id); },
+    };
+    const session = { id, device, status, native, release };
+    sessions.active.set(id, session);
+    sessions.current = session;
+    return { session_id: id };
+  });
+  assert.equal((await sessions.status(old.id)).state, "reconnecting");
+  return { sessions, store, deviceLock, old, view, closed };
+}
+
+test("recovery closes a failed replacement before retrying and keeps the successful one", async (t) => {
+  const { sessions, old, view, closed } = await recoveryFixture(t, 2, (attempt) => {
+    if (attempt === 1) throw new Failure("AUDIO_UNAVAILABLE");
+  });
+  const result = await sessions.waitForSession(old.id, 10000);
+  assert.equal(result.state, "ready");
+  assert.equal(result.previous_session_id, old.id);
+  assert.equal(result.session_id, "replacement-2");
+  assert.equal(view.session, result.session_id);
+  assert.deepEqual(closed, ["replacement-1"]);
+  assert.deepEqual((await sessions.listSessions()).sessions.map(s => s.session_id), [result.session_id]);
+});
+
+test("exhausting recovery releases the device for a manual reconnect", async (t) => {
+  const { sessions, store, deviceLock, old, closed } = await recoveryFixture(t, 1, () => {
+    throw new Failure("AUDIO_UNAVAILABLE");
+  });
+  const result = await sessions.waitForSession(old.id, 10000);
+  assert.equal(result.recovery_exhausted, true);
+  assert.equal(result.recovery_error.code, "AUDIO_UNAVAILABLE");
+  assert.deepEqual(closed, ["replacement-1"]);
+  assert.deepEqual((await sessions.listSessions()).sessions.map(s => s.session_id), [old.id]);
+  const release = await store.lock(deviceLock);
+  await release();
+});
+
+test("disconnect while restoring audio closes the replacement before returning", { timeout: 10000 }, async (t) => {
+  const restoring = Promise.withResolvers();
+  const restored = Promise.withResolvers();
+  const { sessions, store, deviceLock, old, view, closed } = await recoveryFixture(t, 1, () => {
+    restoring.resolve();
+    return restored.promise;
+  });
+  await restoring.promise;
+  const disconnected = sessions.disconnect(old.id);
+  restored.resolve();
+  await disconnected;
+  assert.equal(view.session, undefined);
+  assert.deepEqual(closed, ["replacement-1"]);
+  assert.deepEqual((await sessions.listSessions()).sessions, []);
+  const release = await store.lock(deviceLock);
+  await release();
+});
+
+function dragFixture({ held = [], failAt } = {}) {
+  const sessions = new Sessions({}, "off");
+  const events = [];
+  const image_size = { width: 320, height: 200 };
+  const native = {
+    async request(method, args) {
+      const event = method === "action" ? args.action.type : method;
+      events.push(event);
+      if (event === failAt) throw new Failure("NATIVE_TIMEOUT", true);
+      switch (method) {
+        case "status": return { control: true, held_key_codes: [...held] };
+        case "display": return {};
+        case "screenshot": return { metadata: { observation_id: "frame", image_size } };
+        case "action": return { status: "submitted" };
+        case "release_inputs": held.length = 0; return {};
+        default: throw new Error(method);
+      }
+    },
+  };
+  sessions.active.set("desk", { id: "desk", native });
+  sessions.captures.set("capture", { session: "desk", native, created: Date.now(),
+    displays: [0, 1].map(display_index => ({ display_index, image_size })) });
+  const drag = () => sessions.dragAcross({
+    session_id: "desk", operation_id: "drag", capture_id: "capture", duration_ms: 100,
+    path: [0, 1].map(display_index => ({ display_index, x: 10, y: 20 })),
+  });
+  return { drag, events, held };
+}
+
+test("drag preflight leaves already-held keys untouched", async () => {
+  const { drag, events, held } = dragFixture({ held: ["CTRL"] });
+  const result = await drag();
+  assert.equal(result.error.code, "INPUT_HELD");
+  assert.equal(result.side_effect_possible, false);
+  assert.deepEqual(events, ["status"]);
+  assert.deepEqual(held, ["CTRL"]);
+});
+
+test("drag cleans up if the first mouse-down has an uncertain outcome", async () => {
+  const { drag, events } = dragFixture({ failAt: "mouse_down" });
+  assert.equal((await drag()).status, "outcome_unknown");
+  assert.deepEqual(events, ["status", "display", "screenshot", "mouse_down", "release_inputs"]);
+});
+
+test("successful cross-display drag releases inputs and replay does not submit again", async () => {
+  const { drag, events } = dragFixture();
+  const result = await drag();
+  assert.equal(result.status, "submitted");
+  assert.deepEqual(await drag(), result);
+  assert.deepEqual(events, ["status", "display", "screenshot", "mouse_down",
+    "display", "screenshot", "move", "mouse_up", "screenshot", "release_inputs"]);
+});

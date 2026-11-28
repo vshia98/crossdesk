@@ -310,6 +310,7 @@ export class Sessions {
     const deadline = Date.now() + 60000;
     for (let attempt = 1; attempt <= s.recoveryAttempts && Date.now() < deadline; attempt++) {
       s.recoveryAttempt = attempt;
+      let next: Session | undefined;
       try {
         await delay(Math.min(500 * 3 ** (attempt - 1), 5000), undefined, { signal });
         if (!s.recoveryEnabled || this.closing || signal.aborted) throw new Failure("CANCELLED");
@@ -317,26 +318,26 @@ export class Sessions {
         if (device.device_id !== s.device.device_id || device.server !== s.device.server || device.port !== s.device.port)
           throw new Failure("DEVICE_ALIAS_CONFLICT");
         const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
-        const result = await this.connectSaved(s.device.alias, s.mode, display,
-          AbortSignal.any([signal, timeout]), s.desiredControl);
-        const next = this.session(result.session_id);
-        if (signal.aborted || this.closing || !s.recoveryEnabled) {
-          await this.disconnect(next.id);
+        const attemptSignal = AbortSignal.any([signal, timeout]);
+        const result = await this.connectSaved(s.device.alias, s.mode, display, attemptSignal, s.desiredControl);
+        next = this.session(result.session_id);
+        if (attemptSignal.aborted || this.closing || !s.recoveryEnabled)
           throw new Failure("CANCELLED");
-        }
-        if (!s.desiredControl) await next.native.request("control", { enabled: false });
+        if (!s.desiredControl) await next.native.request("control", { enabled: false }, undefined, attemptSignal);
         next.desiredControl = s.desiredControl;
         if (next.status.preview_supported && s.status.preview_supported) {
           const settings: Data = { fps: s.status.preview_fps, quality: s.status.preview_quality };
           if (next.status.preview_resolution_supported) Object.assign(settings, {
             width: s.status.preview_width, height: s.status.preview_height });
           if (next.status.preview_bitrate_supported) settings.max_bitrate_bps = s.status.preview_bitrate_bps;
-          await next.native.request("video_settings", settings).catch(() => {});
+          await next.native.request("video_settings", settings, undefined, attemptSignal).catch(() => {});
         }
         if (s.audioEnabled) {
-          await next.native.request("audio", { enabled: true });
+          await next.native.request("audio", { enabled: true }, undefined, attemptSignal);
           next.audioEnabled = true;
         }
+        if (attemptSignal.aborted || this.closing || !s.recoveryEnabled || next.closing)
+          throw new Failure("CANCELLED");
         next.recoveryEnabled = true;
         next.recoveryAttempts = s.recoveryAttempts;
         next.recoveryAttempt = attempt;
@@ -353,6 +354,9 @@ export class Sessions {
         this.monitor(next);
         return;
       } catch (error) {
+        // connectSaved takes the device lock. Release it before another
+        // attempt if this replacement failed while restoring session state.
+        if (next && this.active.get(next.id) === next) await this.disconnect(next.id);
         s.status = { ...s.status, state: "failed", control: false, recovery_error: failure(error) };
         if (signal.aborted || this.closing || !s.recoveryEnabled ||
             ["AUTH_REQUIRED", "AUTH_FAILED", "DEVICE_ALIAS_CONFLICT", "CANCELLED"].includes(failure(error).code) ||
@@ -805,7 +809,7 @@ export class Sessions {
       record.result = { operation_id: p.operation_id, status: submitted ? "outcome_unknown" : "failed_before_submit",
         error: failure(error), side_effect_possible: submitted };
     } finally {
-      await native.request("release_inputs").catch(() => {});
+      if (submitted) await native.request("release_inputs").catch(() => {});
       s.displayBatch = false;
     }
     return record.result;
