@@ -304,6 +304,8 @@ jobs:
         run: |
           xmake b file_browser_path_test
           xmake run file_browser_path_test
+          xmake b file_resume_test
+          xmake run file_resume_test
 
       - name: Test signaling policy and GitHub release selection
         run: |
@@ -501,6 +503,8 @@ jobs:
         run: |
           xmake b file_browser_path_test
           xmake run file_browser_path_test
+          xmake b file_resume_test
+          xmake run file_resume_test
 
       - name: Package
         shell: pwsh
