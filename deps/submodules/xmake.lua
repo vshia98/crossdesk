@@ -1,14 +1,12 @@
-includes("minirtc")
-
 -- Build the pinned MiniRTC translation unit with CrossDesk's endpoint policy.
 -- Generated sources stay in the platform-specific build tree; the upstream
 -- submodule and the copies shipped in source packages stay pristine.
-target("pc")
-    remove_files("minirtc/src/pc/peer_connection.cpp")
-    add_includedirs(".", "../../libs/wire/include")
+rule("crossdesk.minirtc_network_policy")
     on_load(function (target)
+        if target:name() ~= "pc" then return end
         import("core.base.bytes")
-        local original = path.join(os.scriptdir(), "minirtc/src/pc/peer_connection.cpp")
+        local directory = os.scriptdir()
+        local original = path.join(directory, "minirtc/src/pc/peer_connection.cpp")
         local source = io.readfile(original):gsub("\r\n", "\n")
         assert(hash.sha256(bytes(source)) == "32fb0ad02cf08773ba88c4277065c5240a0db7c32100accc4f0e173daa7a5ad3",
                "Review the MiniRTC signaling and ICE endpoint checks for the new peer_connection.cpp")
@@ -22,9 +20,14 @@ target("pc")
             os.mkdir(path.directory(generated))
             io.writefile(generated, source)
         end
+        target:remove("files", path.relative(original, os.projectdir()))
+        target:add("includedirs", directory, path.join(directory, "../../libs/wire/include"))
         target:add("files", generated)
     end)
-target_end()
+rule_end()
+
+add_rules("crossdesk.minirtc_network_policy")
+includes("minirtc")
 
 if os.isfile(path.join(os.scriptdir(), "tests/minirtc_network_policy_test.cpp")) then
     target("minirtc_network_policy_test")
