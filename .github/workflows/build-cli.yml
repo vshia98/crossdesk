@@ -131,6 +131,10 @@ jobs:
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
       - name: Build
         run: xmake build crossdesk-cli
+      - name: Test controller pairing against the host verifier
+        run: |
+          xmake build controller_trust_test
+          xmake run controller_trust_test
       - name: Sign macOS CLI
         if: runner.os == 'macOS'
         run: codesign --force --sign - build/macosx/${{ matrix.arch }}/release/crossdesk-cli
