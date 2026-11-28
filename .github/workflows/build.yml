@@ -305,6 +305,13 @@ jobs:
           xmake b file_browser_path_test
           xmake run file_browser_path_test
 
+      - name: Test signaling policy and GitHub release selection
+        run: |
+          for target in desktop_network_endpoint_test crossdesk_wire_test minirtc_network_policy_test version_checker_test update_checker_test; do
+            xmake b "$target"
+            xmake run "$target"
+          done
+
       - name: Import Developer ID certificates and notarization credentials
         id: macos_signing
         if: env.MACOS_SIGNING_REQUIRED == 'true'
@@ -717,41 +724,16 @@ jobs:
           generate_release_notes: false
           body_path: ${{ runner.temp }}/release-notes.md
 
-      - name: Upload artifacts to server
-        uses: burnett01/rsync-deployments@5.2
-        with:
-          switches: -avzr --progress
-          path: release/*
-          remote_path: /var/www/html/downloads/
-          remote_host: ${{ secrets.SERVER_HOST }}
-          remote_user: ${{ secrets.SERVER_USER }}
-          remote_key: ${{ secrets.SERVER_KEY }}
-
-      - name: Download current version.json
-        run: |
-          curl --fail --silent --show-error --retry 3 --max-time 30 \
-            -H 'Cache-Control: no-cache' \
-            https://version.crossdesk.cn/version.json -o current-version.json
-
-      - name: Generate version.json for all platforms
+      - name: Attach signed update metadata to the versioned release
         env:
           RELEASE_TAG: ${{ needs.prepare-version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
           CROSSDESK_UPDATE_PRIVATE_KEY: ${{ secrets.CROSSDESK_UPDATE_PRIVATE_KEY }}
         run: |
           python3 .github/scripts/update_version_manifest.py \
-            --current current-version.json --output version.json --artifacts release \
-            --tag "${RELEASE_TAG}" --name "Release ${RELEASE_TAG}" \
-            --notes "${RUNNER_TEMP}/release-notes.md"
-
-      - name: Upload version.json to server
-        uses: burnett01/rsync-deployments@5.2
-        with:
-          switches: -avzr
-          path: version.json
-          remote_path: /var/www/html/version/
-          remote_host: ${{ secrets.SERVER_HOST }}
-          remote_user: ${{ secrets.SERVER_USER }}
-          remote_key: ${{ secrets.SERVER_KEY }}
+            --output version.json --artifacts release --tag "${RELEASE_TAG}" \
+            --name "Release ${RELEASE_TAG}" --notes "${RUNNER_TEMP}/release-notes.md"
+          gh release upload "${RELEASE_TAG}" version.json --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Remove superseded installers from the latest release
         if: ${{ !cancelled() && steps.upload_latest.outcome == 'success' }}
