@@ -1,8 +1,6 @@
 name: Update version.json from Release
 
 on:
-  release:
-    types: [published, edited]
   workflow_dispatch:
     inputs:
       source_tag:
@@ -16,14 +14,13 @@ permissions:
 jobs:
   update-version-json:
     name: Upload release downloads and update version.json
-    if: github.event_name == 'workflow_dispatch' || (github.event.release.tag_name != 'latest' && !github.event.release.prerelease)
     runs-on: ubuntu-24.04
     concurrency:
       group: publish-release-metadata
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ inputs.source_tag || github.event.release.tag_name }}
+      RELEASE_TAG: ${{ inputs.source_tag }}
     steps:
       - name: Checkout publishing scripts
         uses: actions/checkout@v5

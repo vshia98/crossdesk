@@ -1,10 +1,6 @@
 name: Release Mobile
 
 on:
-  push:
-    tags:
-      - "ios-v*"
-      - "android-v*"
   workflow_dispatch:
     inputs:
       source_tag:
@@ -35,7 +31,7 @@ jobs:
         id: source
         shell: python
         env:
-          SOURCE_TAG: ${{ inputs.source_tag || github.ref_name }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
         run: |
           import datetime
           import os
