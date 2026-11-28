@@ -692,12 +692,16 @@ jobs:
       - name: List release files
         run: ls -lh release/
 
+      - name: Pin the versioned release tag to the build commit
+        env:
+          RELEASE_TAG: ${{ needs.prepare-version.outputs.version }}
+        run: bash .github/scripts/ensure_release_tag.sh "$RELEASE_TAG"
+
       - name: Upload to Versioned GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare-version.outputs.version }}
-          # The pushed tag already determines the release source commit.
-          target_commitish: ${{ github.event.repository.default_branch }}
+          target_commitish: ${{ github.sha }}
           name: Release ${{ needs.prepare-version.outputs.version }}
           draft: false
           prerelease: false
