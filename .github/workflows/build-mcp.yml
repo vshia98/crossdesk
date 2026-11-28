@@ -26,6 +26,8 @@ jobs:
           cache-dependency-path: apps/mcp/package-lock.json
       - run: npm ci
         working-directory: apps/mcp
+      - run: npm test
+        working-directory: apps/mcp
       - run: npm run build
         working-directory: apps/mcp
       - run: npm run pack:npm
