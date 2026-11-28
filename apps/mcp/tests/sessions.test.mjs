@@ -7,7 +7,7 @@ import { Failure } from "../dist/common.js";
 import { Sessions } from "../dist/sessions.js";
 import { DeviceStore } from "../dist/store.js";
 
-async function recoveryFixture(t, attempts, restoreAudio) {
+async function recoveryFixture(t, attempts, restoreAudio, isConnected = () => true) {
   const directory = await mkdtemp(join(tmpdir(), "crossdesk-recovery-"));
   const store = new DeviceStore(directory);
   const sessions = new Sessions(store, "off");
@@ -37,9 +37,12 @@ async function recoveryFixture(t, attempts, restoreAudio) {
     const status = { state: "ready", display: 0 };
     const native = {
       async request(method) {
-        if (method === "audio") return restoreAudio(attempt);
+        if (method === "audio") {
+          await restoreAudio(attempt);
+          return status;
+        }
         assert.equal(method, "status");
-        return status;
+        return isConnected(attempt) ? status : { state: "failed", error: "connection_lost" };
       },
       async close() { closed.push(id); },
     };
@@ -52,10 +55,26 @@ async function recoveryFixture(t, attempts, restoreAudio) {
   return { sessions, store, deviceLock, old, view, closed };
 }
 
-test("recovery closes a failed replacement before retrying and keeps the successful one", async (t) => {
+test("unavailable audio keeps the recovered desktop and a later retry clears the warning", async (t) => {
+  let audioCalls = 0;
+  const { sessions, old, view, closed } = await recoveryFixture(t, 2, () => {
+    if (++audioCalls === 1) throw new Failure("AUDIO_UNAVAILABLE");
+  });
+  const result = await sessions.waitForSession(old.id, 10000);
+  assert.equal(result.state, "ready");
+  assert.equal(result.session_id, "replacement-1");
+  assert.equal(result.audio_recovery_error.code, "AUDIO_UNAVAILABLE");
+  assert.equal((await sessions.status(undefined, view.id)).audio_recovery_error.code, "AUDIO_UNAVAILABLE");
+  assert.deepEqual(closed, []);
+  await sessions.audio({ session_id: result.session_id, enabled: true }, false);
+  assert.equal((await sessions.status(undefined, view.id)).audio_recovery_error, undefined);
+  assert.equal(audioCalls, 2);
+});
+
+test("recovery closes a disconnected replacement before retrying and keeps the successful one", async (t) => {
   const { sessions, old, view, closed } = await recoveryFixture(t, 2, (attempt) => {
     if (attempt === 1) throw new Failure("AUDIO_UNAVAILABLE");
-  });
+  }, (attempt) => attempt > 1);
   const result = await sessions.waitForSession(old.id, 10000);
   assert.equal(result.state, "ready");
   assert.equal(result.previous_session_id, old.id);
@@ -68,7 +87,7 @@ test("recovery closes a failed replacement before retrying and keeps the success
 test("exhausting recovery releases the device for a manual reconnect", async (t) => {
   const { sessions, store, deviceLock, old, closed } = await recoveryFixture(t, 1, () => {
     throw new Failure("AUDIO_UNAVAILABLE");
-  });
+  }, () => false);
   const result = await sessions.waitForSession(old.id, 10000);
   assert.equal(result.recovery_exhausted, true);
   assert.equal(result.recovery_error.code, "AUDIO_UNAVAILABLE");

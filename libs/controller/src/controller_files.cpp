@@ -80,7 +80,7 @@ struct ControllerFiles::State {
           }
           return Queue(kControlStream, packet.dump());
         },
-        [this](const std::string &peer, const std::string &path, uint32_t id) {
+        [this](const std::string &peer, const std::string &path, uint32_t id, uint64_t) {
           std::error_code error;
           const auto total = fs::file_size(fs::u8path(path), error);
           std::lock_guard lock(mutex);

@@ -59,7 +59,7 @@ void ControllerSession::Data(const char *data, size_t n, const char *, size_t,
     if (data && n && n <= 65536 && stream && sn < 64 &&
         (std::string(stream, sn) == kControlStream ||
          std::string(stream, sn) == kWebControlStream))
-      session.Enqueue({2, 0, std::string(data, n)});
+      session.Enqueue({2, std::string_view(stream, sn) == kControlStream, std::string(data, n)});
   } catch (...) {
   }
 }
@@ -131,6 +131,7 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
       options.display > 63)
     throw std::invalid_argument(
         "invalid server, log directory or display index");
+  trust_ = options.trust_directory.empty() ? nullptr : ControllerTrust::Open(options.trust_directory, false);
   options_ = std::move(options);
   device_ = std::move(device);
   password_ = std::move(password);
@@ -161,7 +162,7 @@ void ControllerSession::Connect(SessionOptions options, std::string device,
     frames_.Reset(generation_);
   }
   // The server assigns a temporary controller identity on this connection.
-  // Never register a desktop identity or persist local credentials.
+  // The pairing key is independent of this temporary signaling identity.
   client_id_.clear();
   InitializeControllerDiagnostics(options_.log_directory);
   WriteControllerDiagnostic("Session registering");
@@ -244,13 +245,13 @@ void ControllerSession::Tick() {
       if (e.code == MiniRtcConnectionConnected && !Connected()) {
         state_ = "connected";
         auto hello = MakeHostInformation("CrossDesk CLI", {}, false);
-        Send(kControlStream, hello.to_json());
+        auto hello_text = hello.to_json();
+        if (trust_) hello_text = mobile_controller::DeviceTrustIdentity::Advertise(hello_text);
+        Send(kControlStream, hello_text);
         FreeRemoteAction(hello);
-        RemoteAction mute{};
-        mute.type = audio_capture;
-        mute.a = false;
-        Send(kControlStream, mute.to_json());
-        capability_request_ = RequestRemote("capabilities");
+        // A restricted host drops ordinary requests until its first host-info
+        // message announces admission after the challenge has been verified.
+        if (!trust_) RequestInitialFeatures();
       } else if (e.code == MiniRtcConnectionIncorrectPassword)
         Fail("incorrect_password");
       else if (e.code == MiniRtcConnectionNoSuchTransmissionId)
@@ -285,6 +286,13 @@ void ControllerSession::Tick() {
       auto j = ParseBoundedJson(e.data);
       if (!j.is_object())
         continue;
+      if (j.value("type", json{}) == "device_trust_challenge") {
+        if (e.code && trust_) {
+          auto proof = trust_->Answer(e.data);
+          if (proof && !proof->empty()) Send(kControlStream, *proof);
+        }
+        continue;
+      }
       if (j.value("type", json{}) == "file_browser") {
         if (files_) files_->Message(std::move(j));
         continue;
@@ -324,6 +332,7 @@ void ControllerSession::Tick() {
       if (!a.from_json(e.data))
         continue;
       if (a.type == host_infomation) {
+        if (trust_ && !capability_request_) RequestInitialFeatures();
         host_platform_ = a.i.platform;
         displays_.clear();
         for (size_t i = 0; i < std::min(a.i.display_num, size_t(64)); ++i)
@@ -343,6 +352,13 @@ void ControllerSession::Tick() {
     }
   }
   if (files_) files_->Tick();
+}
+void ControllerSession::RequestInitialFeatures() {
+  RemoteAction mute{};
+  mute.type = audio_capture;
+  mute.a = false;
+  Send(kControlStream, mute.to_json());
+  capability_request_ = RequestRemote("capabilities");
 }
 bool ControllerSession::Send(const char *stream, const std::string &payload) {
   return peer_ && Connected() && !payload.empty() &&

@@ -27,7 +27,7 @@ struct Session;
 // Adapts MiniRTC C callbacks to the GUI runtime.
 class PeerEventHandler {
 public:
-  explicit PeerEventHandler(GuiRuntime &owner);
+  explicit PeerEventHandler(GuiRuntime &owner, std::string signaling_host = {}, int signaling_port = 0);
 
   void BindDirect(const std::shared_ptr<lan::Session>& session) {
     direct_ = session;
@@ -35,6 +35,7 @@ public:
   }
   std::string ConnectionKey(const char* id, size_t size) const;
   std::string WireId(const std::string& key) const;
+  std::string ResumePeer(const std::string& remote) const;
   bool DataAllowed() const;
   bool IsDirect() const { return direct_bound_; }
   void SetDirectPeer(MiniRtcPeerPtr* peer) { direct_peer_ = peer; }
@@ -90,6 +91,8 @@ private:
   size_t early_data_bytes_ = 0;
 
   GuiRuntime& owner_;
+  const std::string signaling_host_;
+  const int signaling_port_;
   DeviceLogin device_login_;
   gui_detail::SessionCallbackGate callbacks_;
 };

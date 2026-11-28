@@ -132,7 +132,8 @@ class GuiRuntime : protected gui_detail::GuiState {
   bool HandleDeviceTrustMessage(const std::string& remote_id, PeerEventHandler* events,
                                const char* data, size_t size);
   void TickControllerTrust();
-  std::optional<TrustedDevices::Device> VerifiedController(const std::string& remote_id);
+  std::optional<TrustedDevices::Device> VerifiedController(
+      const std::string& remote_id, const PeerEventHandler* expected = nullptr);
   bool TrustController(const std::string& remote_id, const std::string& expected_key);
   bool AddTrustedDevice(const TrustedDevices::Device& device);
   bool RemoveTrustedDevice(const std::string& public_key);

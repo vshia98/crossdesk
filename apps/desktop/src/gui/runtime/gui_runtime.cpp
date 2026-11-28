@@ -237,14 +237,14 @@ bool GuiRuntime::PublishSharedIdentity(bool include_config) {
 int GuiRuntime::CreateConnectionPeer() {
   // Tick retries after the old peer's leave notification and socket shutdown.
   if (connection_peer_cleanup_.valid() || !config_center_->IsSelfHosted()) return 0;
+  const auto signal_server_ip = config_center_->GetSignalServerHost();
+  const int signal_server_port = config_center_->GetSignalServerPort();
   {
     std::unique_lock lock(remote_sessions_mutex_);
-    peer_events_ = std::make_shared<PeerEventHandler>(*this);
+    peer_events_ = std::make_shared<PeerEventHandler>(*this, signal_server_ip, signal_server_port);
   }
   params_.use_cfg_file = false;
 
-  const auto signal_server_ip = config_center_->GetSignalServerHost();
-  const int signal_server_port = config_center_->GetSignalServerPort();
   bool use_cached_id = false;
 #if defined(__linux__) && !defined(__OHOS__)
   try {

@@ -352,8 +352,8 @@ private:
   void FinishAudio(const char *error = nullptr) {
     if (!audio_capture_) return;
     const auto capture = std::move(audio_capture_);
-    if (session_.Connected() && session_.AudioEnabled() != capture->restore_enabled)
-      session_.SetAudio(capture->restore_enabled);
+    if (session_.Connected() && session_.AudioEnabled() != capture->restore_enabled &&
+        !session_.SetAudio(capture->restore_enabled) && !error) error = "AUDIO_UNAVAILABLE";
     if (error) { Error(capture->id, error); return; }
     std::vector<uint8_t> wave;
     const auto number = [&](uint32_t value, int count) {
@@ -866,6 +866,7 @@ private:
                    {"video_decoders", {"auto", "software"}},
                    {"video_transport", "loopback-websocket/1"},
                    {"terminal_protocol", "ansi/1"},
+                   {"device_trust_protocol", "ed25519/1"},
                    {"unlock_protocol", "password/1"},
                    {"viewer_input_protocol", "events/1"},
                    {"action_completion", "submitted"},
@@ -1039,14 +1040,14 @@ private:
       } else if (method == "audio") {
         Fields(j, {"id", "method", "enabled"});
         FinishAudio("CANCELLED");
-        session_.SetAudio(Flag(j, "enabled"));
+        if (!session_.SetAudio(Flag(j, "enabled"))) throw std::invalid_argument("AUDIO_UNAVAILABLE");
       } else if (method == "audio_capture") {
         Fields(j, {"id", "method", "duration_ms"});
         if (!session_.Connected()) throw std::invalid_argument("NOT_CONNECTED");
         if (audio_capture_) throw std::invalid_argument("BUSY");
         const int duration = Number(j, "duration_ms", 100, 10000, 3000);
         const bool restore = session_.AudioEnabled();
-        session_.SetAudio(true);
+        if (!session_.SetAudio(true)) throw std::invalid_argument("AUDIO_UNAVAILABLE");
         audio_capture_ = std::make_unique<AudioCapture>(AudioCapture{
             id, size_t(duration) * 96, restore, Clock::now() + Ms(duration + 3000), {}});
         return false;

@@ -19,6 +19,15 @@ std::string Env(const char *name) {
   const auto *p = std::getenv(name);
   return p ? p : "";
 }
+// The environment preserves native Unicode paths on Windows when launched from MCP.
+std::filesystem::path PairingDirectory() {
+#ifdef _WIN32
+  const auto* path = _wgetenv(L"CROSSDESK_TRUST_DIR");
+#else
+  const auto* path = std::getenv("CROSSDESK_TRUST_DIR");
+#endif
+  return path ? std::filesystem::path(path) : std::filesystem::path{};
+}
 struct Descriptor {
   int value;
   explicit Descriptor(int v) : value(v) {}
@@ -1034,6 +1043,8 @@ const char *help = R"(crossdesk-cli <9-digit-device-id> [--renderer auto|ansi|ki
                [--cell-aspect auto|0.2..2]
 crossdesk-cli view <9-digit-device-id> [options] (compatibility alias)
 crossdesk-cli doctor [--json]
+crossdesk-cli pairing-info --json [--pairing-dir directory]
+Use --pairing-dir or CROSSDESK_TRUST_DIR on subsequent connections to present that identity.
 crossdesk-cli bridge --stdio [--password-fd 3] [--server host] [--port 9099]
 crossdesk-cli agent --stdio [--password-fd 3] [--video-ws] [--server host] [--port 9099]
 
@@ -1069,6 +1080,15 @@ int main(int argc, char **argv) {
       return 0;
     }
     std::string command = argv[1];
+    if (command == "pairing-info") {
+      auto directory = PairingDirectory();
+      if ((argc != 3 && argc != 5) || std::string(argv[2]) != "--json" ||
+          (argc == 5 && std::string(argv[3]) != "--pairing-dir"))
+        throw std::invalid_argument("expected pairing-info --json [--pairing-dir directory]");
+      if (argc == 5) directory = std::filesystem::u8path(argv[4]);
+      std::cout << ControllerTrust::Open(directory, true)->PublicInfo().dump() << "\n";
+      return 0;
+    }
     if (command == "doctor") {
       if (argc > 3 || (argc == 3 && std::string(argv[2]) != "--json"))
         throw std::invalid_argument("doctor accepts only --json");
@@ -1094,6 +1114,7 @@ int main(int argc, char **argv) {
                 {"bridge_version", 1},
                 {"automation_terminal_protocol", "ansi/1"},
                 {"automation_protocol", "crossdesk-automation/1"},
+                {"device_trust_protocol", "ed25519/1"},
                 {"automation_unlock_protocol", "password/1"},
                 {"automation_video", "h264-annexb/1"},
                 {"automation_video_transport", "loopback-websocket/1"},
@@ -1111,6 +1132,7 @@ int main(int argc, char **argv) {
       i = 1;
     }
     SessionOptions options;
+    options.trust_directory = PairingDirectory();
     options.host = Env("CROSSDESK_SERVER");
     std::string renderer = "auto", device;
     AnsiDetail detail = AnsiDetail::Quadrant;
@@ -1146,7 +1168,9 @@ int main(int argc, char **argv) {
         if (i + 1 >= argc)
           throw std::invalid_argument("option value missing");
         std::string value = argv[++i];
-        if (a == "--server")
+        if (a == "--pairing-dir")
+          options.trust_directory = std::filesystem::u8path(value);
+        else if (a == "--server")
           options.host = value;
         else if (a == "--port")
           options.port = number(value, 1, 65535);

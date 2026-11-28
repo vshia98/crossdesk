@@ -150,6 +150,8 @@ try {
   // Keep desktop build definitions for Xmake's initial option discovery;
   // desktop application sources and resources are intentionally not bundled.
   for (const entry of ['apps/cli', 'apps/desktop/xmake',
+                       'apps/desktop/src/common/private_file.h', 'apps/desktop/src/common/private_file.cpp',
+                       'apps/desktop/src/gui/runtime/device_identity_store.h', 'apps/desktop/src/gui/runtime/device_identity_store.cpp',
                        'libs/controller/include',
                        'libs/controller/src', 'libs/terminal', 'libs/wire/include',
                        'libs/wire/src', 'deps/submodules', 'deps/thirdparty', 'xmake.lua',

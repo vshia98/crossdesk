@@ -11,6 +11,7 @@ export struct BrowserEntry {
 }
 export struct BrowserTreeEntry {
     name: string, path: string, depth: int, expanded: bool, selected: bool,
+    error: string,
 }
 export struct BrowserTask {
     id: int, name: string, size: string, detail: string, status: string,
@@ -469,9 +470,10 @@ component BrowserPane inherits WorkbenchCard {
                         horizontal-scrollbar-policy: always-off;
                         for node[index] in root.tree: Rectangle {
                             x: 0px; width: tree-list.width - tree-list.content-gutter;
-                            height: 29px; border-radius: UiRadius.control;
+                            height: node.error != "" ? 49px : 29px; border-radius: UiRadius.control;
                             background: node.selected ? ControlStyle.selected.with-alpha(0.3) : tree-touch.has-hover ? ControlStyle.hover.with-alpha(0.2) : transparent;
-                            Text { x: 24px + min(node.depth, 8) * 12px; width: parent.width - self.x - 4px; height: parent.height; text: node.name; color: node.selected ? WorkbenchStyle.accent : WorkbenchStyle.text; font-size: ImGuiFontStyle.base; vertical-alignment: center; overflow: elide; }
+                            Text { x: 24px + min(node.depth, 8) * 12px; width: parent.width - self.x - 4px; height: 29px; text: node.name; color: node.selected ? WorkbenchStyle.accent : WorkbenchStyle.text; font-size: ImGuiFontStyle.base; vertical-alignment: center; overflow: elide; }
+                            if node.error != "": Text { x: 24px + min(node.depth, 8) * 12px; y: 27px; width: parent.width - self.x - 4px; height: 20px; text: node.error; color: UiSurface.error; font-size: ImGuiFontStyle.body; vertical-alignment: center; overflow: elide; }
                             tree-touch := TouchArea { clicked => { root.tree-open(index); directory-popup.close(); } }
                             BrowserButton { x: min(node.depth, 8) * 12px; width: 22px; height: 28px; quiet: true; icon: node.expanded ? FontAwesomeIcons.angle-down : FontAwesomeIcons.angle-right; clicked => { root.tree-toggle(index); } }
                         }

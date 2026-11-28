@@ -3,6 +3,7 @@ local controller_dir = path.join(source_dir, "libs/controller")
 local terminal_dir = path.join(source_dir, "libs/terminal")
 local minirtc_dir = path.join(source_dir, "deps/submodules/minirtc")
 
+add_requires("openssl3 3.3.2", {system = false})
 add_requires("spdlog 1.14.1", {system = false})
 add_requires("asio 1.32.0", "websocketpp 0.8.2", {system = false})
 add_requires("libpng v1.6.59", {system = false, configs = {shared = false}})
@@ -13,15 +14,31 @@ end
 target("crossdesk_controller")
     set_kind("static")
     add_deps("minirtc", "crossdesk_wire", "crossdesk_file_browser")
-    add_packages("spdlog", "libpng", "libyuv")
+    add_packages("spdlog", "libpng", "libyuv", "openssl3")
+    local desktop = path.join(source_dir, "apps/desktop/src")
+    add_includedirs(path.join(desktop, "gui"), path.join(desktop, "common"))
+    add_files(path.join(desktop, "gui/runtime/device_identity_store.cpp"), path.join(desktop, "common/private_file.cpp"))
+    if is_plat("windows") then add_syslinks("advapi32", {public = true}) end
     add_includedirs(path.join(controller_dir, "include"),
         path.join(minirtc_dir, "src/api"), {public = true})
     add_files(path.join(controller_dir, "src/*.cpp"))
     remove_files(path.join(controller_dir, "src/file_browser.cpp"))
-    -- Mobile targets build the device trust and direct connection helpers separately.
-    remove_files(path.join(controller_dir, "src/mobile_device_trust.cpp"))
     remove_files(path.join(controller_dir, "src/mobile_direct_connection.cpp"))
 target_end()
+
+local trust_test = path.join(controller_dir, "tests/controller_trust_test.cpp")
+if os.isfile(trust_test) then
+    target("controller_trust_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_deps("crossdesk_controller")
+        add_packages("openssl3")
+        local desktop = path.join(source_dir, "apps/desktop/src")
+        add_includedirs(path.join(desktop, "gui"), path.join(desktop, "common"))
+        add_files(trust_test, path.join(desktop, "gui/runtime/trusted_devices.cpp"))
+    target_end()
+end
 
 target("crossdesk_terminal")
     set_kind("static")

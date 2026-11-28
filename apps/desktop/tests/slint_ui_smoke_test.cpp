@@ -1,5 +1,6 @@
 #include "crossdesk_ui.h"
 #include "fa_solid_900.h"
+#include "features/file_transfer/file_browser_listing_state.h"
 #include "features/gallery/gallery_window_state.h"
 #include "ui/release_notes_text.h"
 #include "ui/ui_localization.h"
@@ -918,6 +919,25 @@ bool VerifyRemoteIdEditing() {
 } // namespace
 
 int main() {
+  {
+    crossdesk::FileBrowserListingState listing;
+    listing.Loaded(false, "/open");
+    listing.expanded.insert("/open/private");
+    listing.Failed(true, "/open/private", "Access denied");
+    if (!listing.error.empty() || listing.tree_errors.at("/open/private") != "Access denied" ||
+        listing.expanded.contains("/open/private") || !listing.expanded.contains("/open")) {
+      std::cerr << "Tree failure must leave the open directory usable and the failed node retryable\n";
+      return 1;
+    }
+    listing.Failed(false, "/open", "Listing failed");
+    listing.Loaded(true, "/open/private");
+    if (!listing.tree_errors.empty() || listing.error != "Listing failed") {
+      std::cerr << "A successful tree retry must clear only its own error\n";
+      return 1;
+    }
+    listing.Loaded(false, "/open");
+    if (!listing.error.empty()) return 1;
+  }
   if (!VerifySystemShortcutMenu()) {
     std::cerr << "Shortcut menu must dispatch Windows shortcuts and hide for unsupported hosts\n";
     return 13;

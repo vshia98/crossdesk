@@ -97,6 +97,17 @@ if os.isfile(browser_test) then
     target_end()
 end
 
+if (build_desktop or build_cli) and os.isfile(path.join(source_dir, "libs/controller/tests/file_resume_test.cpp")) then
+    target("file_resume_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_deps("crossdesk_file_browser")
+        add_packages("openssl3")
+        add_files(path.join(source_dir, "libs/controller/tests/file_resume_test.cpp"))
+    target_end()
+end
+
 -- CLI source packages omit tests; full checkouts retain these existing targets.
 if os.isdir(path.join(wire_dir, "tests")) then
     target("crossdesk_wire_test")

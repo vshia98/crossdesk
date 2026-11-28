@@ -8,6 +8,7 @@
 #define _FILE_BROWSER_H_
 
 #include <nlohmann/json.hpp>
+#include "file_resume.h"
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -29,11 +31,17 @@ class FileBrowser {
  public:
   using Json = nlohmann::json;
   using Send = std::function<bool(const std::string&, const Json&)>;
-  using Enqueue = std::function<bool(const std::string&, const std::string&, uint32_t)>;
+  using Enqueue = std::function<bool(const std::string&, const std::string&, uint32_t, uint64_t)>;
   using Reserve = std::function<bool(const std::string&, uint32_t, const std::filesystem::path&)>;
   using Cancel = std::function<bool(const std::string&, uint32_t)>;
+  struct ResumeHooks {
+    std::function<std::string(const std::filesystem::path&, const std::function<bool()>&)> digest;
+    std::function<bool(const std::string&)> available;
+    std::function<std::optional<uint64_t>(const std::string&, uint32_t, const std::filesystem::path&,
+                                          const file_transfer::ResumeOffer&)> reserve;
+  };
   struct Event { uint32_t id; Json result; };
-  FileBrowser(Send send, Enqueue enqueue, Reserve reserve, Cancel cancel = {});
+  FileBrowser(Send send, Enqueue enqueue, Reserve reserve, Cancel cancel = {}, ResumeHooks resume = {});
   ~FileBrowser();
   uint32_t List(const std::string& peer, const std::string& path, bool local);
   void CancelList(const std::string& peer, uint32_t id);
@@ -67,7 +75,12 @@ class FileBrowser {
     uint64_t generation;
     Clock::time_point expires;
   };
-  struct UploadItem { uint32_t id; std::string path, directory; };
+  struct UploadItem {
+    uint32_t id;
+    std::string path, directory;
+    uint64_t size = 0;
+    std::string digest;
+  };
   struct UploadJob {
     std::vector<UploadItem> files;
     size_t next = 0;
@@ -89,6 +102,8 @@ class FileBrowser {
               const std::string& destination, bool notify_peer = false,
               const std::string& transfer_id = {});
   void UploadNext(const std::string& peer, const std::shared_ptr<UploadJob>& job);
+  void HashUpload(const std::string& peer, const std::shared_ptr<UploadJob>& job);
+  void RunHashJobs();
   bool Current(const std::string& peer, uint64_t generation);
   void Report(const std::string& peer, Json result, bool notify_peer,
               const std::string& transfer_id = {});
@@ -97,10 +112,13 @@ class FileBrowser {
   Enqueue enqueue_;
   Reserve reserve_;
   Cancel cancel_;
+  ResumeHooks resume_;
   std::mutex mutex_;
   std::condition_variable wake_;
   bool stopping_ = false;
   std::deque<std::function<void()>> jobs_;
+  std::condition_variable hash_wake_;
+  std::deque<std::function<void()>> hash_jobs_;
   std::map<std::string, uint64_t> generations_;
   std::map<std::string, std::vector<Event>> events_;
   std::map<uint32_t, std::shared_ptr<Listing>> listings_;
@@ -112,6 +130,7 @@ class FileBrowser {
   uint64_t active_generation_ = 0;
   std::atomic<uint32_t> next_id_{1};
   std::thread worker_;
+  std::thread hash_worker_;
 };
 
 }  // namespace crossdesk

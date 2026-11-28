@@ -8,6 +8,7 @@
 #define _FILE_BROWSER_WINDOW_H_
 
 #include "crossdesk_ui.h"
+#include "features/file_transfer/file_browser_listing_state.h"
 #include "features/file_transfer/file_transfer_manager.h"
 #include <optional>
 #include <set>
@@ -36,13 +37,14 @@ class FileBrowserWindow {
     std::optional<int64_t> modified_ms;
   };
   struct Pane {
-    std::string path, parent, home, filter, error, loading;
+    std::string path, parent, home, filter, loading;
+    FileBrowserListingState listing;
     bool loaded = false, busy = false, show_hidden = false;
     uint32_t request = 0;
     SortColumn sort_column = SortColumn::Name;
     bool sort_descending = false;
     std::vector<Entry> entries;
-    std::set<std::string> selected, expanded;
+    std::set<std::string> selected;
     std::map<std::string, std::vector<ui::BrowserEntry>> directories;
     std::shared_ptr<slint::VectorModel<ui::BrowserEntry>> rows =
         std::make_shared<slint::VectorModel<ui::BrowserEntry>>();

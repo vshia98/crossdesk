@@ -5,6 +5,7 @@ import { Sessions, type View } from "./sessions.js";
 export const uiSchemas = {
   ready: z.strictObject({}),
   devices: z.strictObject({}),
+  pairing_info: z.strictObject({}),
   status: z.strictObject({}),
   connect: uiConnect,
   video_open: z.strictObject({}),
@@ -40,6 +41,8 @@ export async function uiAction(
     case "ready":
       view.ready = true;
       return sessions.describe(view);
+    case "pairing_info":
+      return sessions.pairingInfo(signal);
     case "devices": {
       const config = await sessions.store.config();
       return {

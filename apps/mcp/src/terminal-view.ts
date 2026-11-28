@@ -19,7 +19,14 @@ async function connect(client: TerminalClient) {
     process.stdout.write("CrossDesk MCP · 终端画面\n");
     for (const d of devices)
       process.stdout.write(`${d.device_alias} (${d.device_id})\n`);
-    const selected = (await ask(`设备别名或 9 位 ID${status.device_alias ? ` [${status.device_alias}]` : ""}：`)) || status.device_alias;
+    const prompt = `设备别名或 9 位 ID${status.device_alias ? ` [${status.device_alias}]` : ""}：`;
+    process.stdout.write("输入 /pair 可查看本机的可信设备配对信息。\n");
+    let selected = (await ask(prompt)) || status.device_alias;
+    if (selected === "/pair") {
+      const info = await client.call("pairing_info");
+      process.stdout.write(`公开配对信息：${info.pairing}\nSHA-256：${info.fingerprint}\n`);
+      selected = (await ask(prompt)) || status.device_alias;
+    }
     const device = devices.find((d: Data) => d.device_alias === selected);
     const args: Data = device ? { device_alias: selected } : {
       device_id: selected,

@@ -37,6 +37,7 @@ const resource = "ui://crossdesk/viewer.html";
 const uiNames: Record<UIAction, string> = {
   ready: "crossdesk_ui_ready",
   devices: "crossdesk_ui_list_devices",
+  pairing_info: "crossdesk_ui_pairing_info",
   status: "crossdesk_ui_get_session",
   connect: "crossdesk_ui_connect",
   video_open: "crossdesk_video_open",

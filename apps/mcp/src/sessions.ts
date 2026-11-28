@@ -15,7 +15,8 @@ import {
   type VideoOptions,
 } from "./common.js";
 import { DeviceStore, type Device } from "./store.js";
-import { nativeBinary, NativeClient } from "./native.js";
+import { nativeBinary, NativeClient, localPairingInfo } from "./native.js";
+import { pairedDirectory } from "./pairing.js";
 import { displayEnvironment } from "./environment.js";
 
 // Keep the public error categories while exposing only known native reasons.
@@ -65,6 +66,7 @@ interface Session {
   mode: string;
   desiredControl: boolean;
   audioEnabled?: boolean;
+  audioRecoveryError?: Data;
   recoveryEnabled: boolean;
   recoveryAttempts: number;
   recoveryAttempt: number;
@@ -110,6 +112,9 @@ export class Sessions {
     private nativePath?: string,
     private videoOptions?: VideoOptions,
   ) {}
+  async pairingInfo(signal?: AbortSignal) {
+    return localPairingInfo(await nativeBinary(this.nativePath, true), this.store.directory, signal);
+  }
   choose(apps: boolean, preferHostBrowser = false): View["panel"] {
     if (this.policy === "apps" && !apps) throw new Failure("PANEL_UNSUPPORTED");
     if (this.policy !== "auto") return this.policy;
@@ -244,6 +249,7 @@ export class Sessions {
       reconnect_enabled: s.recoveryEnabled,
       recovery_attempt: s.recoveryAttempt,
       ...(s.recoveredFrom ? { recovered_from: s.recoveredFrom } : {}),
+      ...(s.audioRecoveryError ? { audio_recovery_error: s.audioRecoveryError } : {}),
       ...(s.unlock ? { unlock: this.unlockStatus(s.unlock) } : {}),
       ...(view ? this.describe(view) : {}),
       state: s.status.state,
@@ -334,8 +340,18 @@ export class Sessions {
           await next.native.request("video_settings", settings, undefined, attemptSignal).catch(() => {});
         }
         if (s.audioEnabled) {
-          await next.native.request("audio", { enabled: true }, undefined, attemptSignal);
-          next.audioEnabled = true;
+          try {
+            await next.native.request("audio", { enabled: true }, undefined, attemptSignal);
+            next.audioEnabled = true;
+          } catch (error) {
+            if (attemptSignal.aborted) throw error;
+            // Audio is optional. Keep the replacement only if a fresh status
+            // still confirms the remote desktop is usable.
+            const live = await next.native.request("status", {}, 5000, attemptSignal);
+            if (live.error || !["ready", "waiting_frame"].includes(live.state)) throw error;
+            next.status = live;
+            next.audioRecoveryError = failure(error);
+          }
         }
         if (attemptSignal.aborted || this.closing || !s.recoveryEnabled || next.closing)
           throw new Failure("CANCELLED");
@@ -552,6 +568,7 @@ export class Sessions {
         d.port,
         logs,
         this.videoOptions ?? (await this.store.config()).video,
+        await pairedDirectory(this.store.directory),
       );
       const s: Session = session = {
         id: sessionId,
@@ -822,7 +839,11 @@ export class Sessions {
     const s = this.session(session_id);
     const result = await s.native.request(capture ? "audio_capture" : "audio", args,
       capture ? (args.duration_ms ?? 3000) + 5000 : 5000, signal);
-    if (!capture) { s.status = result; s.audioEnabled = args.enabled; }
+    if (!capture) {
+      s.status = result;
+      s.audioEnabled = args.enabled;
+      s.audioRecoveryError = undefined;
+    }
     return result;
   }
   async videoSettings(p: Data, signal?: AbortSignal): Promise<Data> {

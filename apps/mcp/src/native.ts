@@ -1,3 +1,4 @@
+import { parsePublicPairing } from "./pairing.js";
 import { spawn, execFile, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -30,7 +31,7 @@ function nativeEnvironment(): NodeJS.ProcessEnv {
     if (process.env[key] !== undefined) env[key] = process.env[key];
   return env;
 }
-export async function nativeBinary(override?: string): Promise<string> {
+export async function nativeBinary(override?: string, requireTrust = false): Promise<string> {
   let binary: string;
   if (override) binary = resolve(override);
   else {
@@ -78,6 +79,8 @@ export async function nativeBinary(override?: string): Promise<string> {
       env: nativeEnvironment(),
     });
     const doctor = JSON.parse(stdout);
+    if (requireTrust && doctor.device_trust_protocol !== "ed25519/1")
+      throw new Failure("NATIVE_TRUST_UNSUPPORTED");
     if (doctor.automation_protocol !== "crossdesk-automation/1" ||
         doctor.automation_terminal_protocol !== "ansi/1" ||
         doctor.automation_video_transport !== "loopback-websocket/1" ||
@@ -88,6 +91,19 @@ export async function nativeBinary(override?: string): Promise<string> {
     throw error instanceof Failure ? error : new Failure("NATIVE_START_FAILED");
   }
   return binary;
+}
+
+export async function localPairingInfo(binary: string, profile: string, signal?: AbortSignal) {
+  try {
+    const directory = join(profile, "trusted-device");
+    const { stdout } = await run(binary, ["pairing-info", "--json"], {
+      env: { ...nativeEnvironment(), CROSSDESK_TRUST_DIR: directory },
+      signal, timeout: 5000, maxBuffer: 8192, windowsHide: true,
+    });
+    return parsePublicPairing(stdout);
+  } catch {
+    throw new Failure(signal?.aborted ? "CANCELLED" : "TRUST_IDENTITY_UNAVAILABLE");
+  }
 }
 
 type Pending = {
@@ -110,7 +126,8 @@ export class NativeClient {
   private exited = false;
   private closing?: Promise<void>;
   constructor(binary: string, server: string, port: number, logs: string,
-    readonly videoOptions: VideoOptions = { decode_path: "browser", decoder: "auto" }) {
+    readonly videoOptions: VideoOptions = { decode_path: "browser", decoder: "auto" },
+    private trustDirectory?: string) {
     this.child = spawn(
       binary,
       [
@@ -130,7 +147,7 @@ export class NativeClient {
         stdio: ["pipe", "pipe", "ignore", "pipe"],
         shell: false,
         windowsHide: true,
-        env: nativeEnvironment(),
+        env: { ...nativeEnvironment(), ...(trustDirectory ? { CROSSDESK_TRUST_DIR: trustDirectory } : {}) },
       },
     );
     this.child.stdout!.on("data", (part: Buffer) => this.receive(part));
@@ -157,6 +174,8 @@ export class NativeClient {
       5000,
       signal,
     );
+    if (this.trustDirectory && hello.device_trust_protocol !== "ed25519/1")
+      throw new Failure("NATIVE_TRUST_UNSUPPORTED");
     this.unlockSupported = hello.unlock_protocol === "password/1";
     this.viewerInputSupported = hello.viewer_input_protocol === "events/1";
     this.sequenceSupported = hello.action_sequence_protocol === "sequence/1";

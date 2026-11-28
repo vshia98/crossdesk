@@ -143,7 +143,7 @@ cd crossdesk
 
 添加和移除会立即保存；开启限制时，**移除信任** 会断开对应设备的会话，名单为空则拒绝所有控制端。也可以从管理界面的已连接设备中添加完成身份验证的控制端。
 
-**兼容范围：** 使用支持配对的新版桌面端、iOS、Android 或鸿蒙移动端。手机和平板从“设置 → 本机配对信息”复制配对信息，再添加到被控电脑。旧客户端和当前终端 CLI 无法连接开启此限制的被控端。
+**兼容范围：** 使用支持配对的新版桌面端、iOS、Android 或鸿蒙移动端。手机和平板从“设置 → 本机配对信息”复制配对信息，再添加到被控电脑。AI 面板从“可信设备配对”获取配对信息，终端 CLI 使用 `pairing-info`。
 
 重装、清除应用数据或迁移电脑前，请先查看 [身份备份与迁移](docs/CONNECTIONS.md#backup)。仅保存 ID 和密码不足以恢复已绑定的桌面身份；更换设备身份后需要重新配对。
 
@@ -255,7 +255,7 @@ crossdesk-cli 123456789 --server relay.example.org --renderer ansi
 crossdesk-cli 123456789 --server relay.example.org --renderer kitty
 ```
 
-CLI 通过设备 ID 连接，暂不提供 IP 直连、音频播放、文件传输或剪贴板同步，也不支持连接开启可信设备限制的电脑。被控电脑需要运行 CrossDesk 并有可用的桌面。自托管用户需要使用支持 CLI 连接的服务端。
+CLI 通过设备 ID 连接，暂不提供 IP 直连、音频播放、文件传输或剪贴板同步。开启可信设备限制时，先用 `pairing-info` 配对。被控电脑需要运行 CrossDesk 并有可用的桌面。自托管用户需要使用支持 CLI 连接的服务端。
 
 [完整 CLI 指南](apps/cli/README.md) · [参数、Pi 扩展与自行构建](apps/cli/docs/terminal-client.md) · [安装故障排查](apps/cli/docs/npm-distribution.md)
 

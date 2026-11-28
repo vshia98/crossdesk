@@ -27,6 +27,11 @@ class FileReceiver {
   bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory) {
     return session_.ReserveDirectory(id, directory);
   }
+  std::optional<uint64_t> ReserveResume(uint32_t id, const std::filesystem::path& directory,
+      const std::string& peer, const file_transfer::ResumeOffer& offer,
+      const std::shared_ptr<file_transfer::ResumeCache>& cache) {
+    return session_.ReserveResume(id, directory, peer, offer, cache);
+  }
   // Set once, before the receiver is published to transport callbacks.
   void SetOnSendAck(OnSendAck cb) { on_send_ack_ = std::move(cb); }
   void SetOnReceiveProgress(OnReceiveProgress cb) { on_receive_progress_ = std::move(cb); }

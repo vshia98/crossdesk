@@ -24,19 +24,20 @@ void ControllerSession::Audio(const char *data, size_t size, const char *, size_
   session.audio_bytes_ += size;
   session.audio_frames_.push_back(std::move(frame));
 }
-void ControllerSession::SetAudio(bool enabled) {
+bool ControllerSession::SetAudio(bool enabled) {
   if (!Connected()) throw std::invalid_argument("NOT_CONNECTED");
-  {
-    std::lock_guard lock(mutex_);
-    audio_enabled_ = enabled;
-    audio_frames_.clear();
-    audio_bytes_ = 0;
-  }
   RemoteAction action{};
   action.type = audio_capture;
   action.a = enabled;
-  Send(kControlStream, action.to_json());
+  const bool sent = Send(kControlStream, action.to_json());
+  {
+    std::lock_guard lock(mutex_);
+    audio_enabled_ = enabled && sent;
+    audio_frames_.clear();
+    audio_bytes_ = 0;
+  }
   Preview();
+  return sent;
 }
 std::optional<AudioFrame> ControllerSession::TakeAudio() {
   std::lock_guard lock(mutex_);

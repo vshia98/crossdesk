@@ -61,6 +61,7 @@ struct FileTransferState {
     std::string file_label;
     std::string remote_id;
     uint32_t file_id = 0;
+    uint64_t resume_offset = 0;
   };
   std::queue<QueuedFile> file_send_queue_;
   std::mutex file_queue_mutex_;

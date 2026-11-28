@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <controller_files.h>
+#include "controller_trust.h"
 #include <deque>
 #include <minirtc.h>
 #include <mutex>
@@ -60,6 +61,7 @@ struct SessionOptions {
   int quality = 2, max_bitrate_bps = 6000000;
   bool hardware_acceleration = false;
   std::chrono::seconds timeout{30};
+  std::filesystem::path trust_directory;
 };
 // All public methods except the destructor run on one owner thread. Call Tick
 // regularly. Library callbacks only enqueue bounded events or copy one frame.
@@ -76,7 +78,7 @@ public:
   std::optional<EncodedVideoFrame> TakeEncodedVideo();
   void SetPreview(int fps, int width, int height, int quality = -1,
                   int max_bitrate_bps = -1);
-  void SetAudio(bool enabled);
+  bool SetAudio(bool enabled);
   bool AudioEnabled() const { return audio_enabled_; }
   std::optional<AudioFrame> TakeAudio();
   void SetControl(bool enabled);
@@ -117,6 +119,7 @@ private:
   bool Send(const char *stream, const std::string &payload);
   bool SendInput(const char *stream, const RemoteAction &action);
   void Preview();
+  void RequestInitialFeatures();
   static void Signal(MiniRtcSignalStatus, const char *, size_t, void *);
   static void Connection(MiniRtcConnectionStatus, const char *, size_t, void *);
   static void Data(const char *, size_t, const char *, size_t, const char *,
@@ -131,6 +134,7 @@ private:
                       const MiniRtcNetTrafficStats *, const char *, size_t,
                       void *);
   SessionOptions options_;
+  std::shared_ptr<ControllerTrust> trust_;
   MiniRtcPeerPtr *peer_ = nullptr;
   std::string state_ = "idle", error_, device_, password_, client_id_;
   nlohmann::json remote_capabilities_ = nlohmann::json::object();

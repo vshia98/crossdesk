@@ -5,18 +5,19 @@
 #include <thread>
 
 #include "filesystem_utf8.h"
+#include <file_resume_sha256.h>
 #include "rd_log.h"
 #include "runtime/gui_runtime.h"
 
 namespace crossdesk {
 
 FileTransferManager::FileTransferManager(GuiRuntime& owner)
-    : owner_(owner), browser_(
+    : owner_(owner), resume_cache_(std::make_shared<file_transfer::ResumeCache>(file_transfer::Sha256File)), browser_(
         [this](const auto& remote, const auto& message) { return SendBrowser(remote, message); },
-        [this](const auto& remote, const auto& path, uint32_t id) {
+        [this](const auto& remote, const auto& path, uint32_t id, uint64_t offset) {
           if (!BrowserConnected(remote)) return false;
           auto props = owner_.FindRemoteSession(remote);
-          return ProcessSelectedFile(path, props, owner_.file_label_, remote, id);
+          return ProcessSelectedFile(path, props, owner_.file_label_, remote, id, offset);
         },
         [this](const auto& remote, uint32_t id, const auto& directory) {
           if (!BrowserConnected(remote)) return false;
@@ -30,7 +31,28 @@ FileTransferManager::FileTransferManager(GuiRuntime& owner)
           for (const auto& info : BrowserTransfers(remote))
             if (!info.receiving && info.file_id == id) return CancelSend(id);
           return false;
-        }) {}
+        }, {file_transfer::Sha256File,
+        [this](const std::string& remote) {
+          if (!BrowserConnected(remote)) return false;
+          std::lock_guard lock(browser_mutex_);
+          const auto peer = browser_peers_.find(remote);
+          return peer != browser_peers_.end() && !peer->second->ResumePeer(remote).empty();
+        },
+        [this](const std::string& remote, uint32_t id, const auto& directory,
+               const file_transfer::ResumeOffer& offer) -> std::optional<uint64_t> {
+          if (!BrowserConnected(remote)) return {};
+          std::shared_ptr<PeerEventHandler> events;
+          {
+            std::lock_guard lock(browser_mutex_);
+            const auto peer = browser_peers_.find(remote);
+            if (peer == browser_peers_.end()) return {};
+            events = peer->second;
+          }
+          const auto identity = events->ResumePeer(remote);
+          const auto receiver = ReceiverFor(events.get(), remote);
+          if (!receiver || identity.empty()) return {};
+          return receiver->ReserveResume(id, directory, identity, offer, resume_cache_);
+        }}) {}
 FileTransferManager::~FileTransferManager() { Shutdown(); }
 
 void FileTransferManager::Shutdown() {
@@ -60,7 +82,7 @@ FileTransferManager::FileTransferState& FileTransferManager::state_for(const std
 
 bool FileTransferManager::ProcessSelectedFile(const std::string& path,
     const std::shared_ptr<RemoteSession>& props, const std::string& file_label,
-    const std::string& remote_id, uint32_t file_id) {
+    const std::string& remote_id, uint32_t file_id, uint64_t resume_offset) {
   if (path.empty() || stopping_ || (props && props->closing_)) return false;
   const auto file_path = PathFromUtf8(path);
   std::error_code ec;
@@ -85,7 +107,7 @@ bool FileTransferManager::ProcessSelectedFile(const std::string& path,
   state.file_transfer_window_visible_ = true;
   {
     std::lock_guard lock(state.file_queue_mutex_);
-    state.file_send_queue_.push({file_path, file_label, props ? props->remote_id_ : remote_id, id});
+    state.file_send_queue_.push({file_path, file_label, props ? props->remote_id_ : remote_id, id, resume_offset});
   }
   ProcessQueue(props);
   return true;
@@ -137,7 +159,7 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
     {
       std::lock_guard lock(state.file_transfer_mutex_);
       state.file_send_start_time_ = state.file_send_last_update_time_ = started_at;
-      state.file_send_last_bytes_ = 0;
+      state.file_send_last_bytes_ = file.resume_offset;
     }
     bool cancelled = false;
     {
@@ -161,7 +183,7 @@ void FileTransferManager::ProcessQueue(std::shared_ptr<RemoteSession> props) {
       if (!cancelled && !stopping_ && peer && events && events->IsActive() && !disconnected &&
           (!props || !props->closing_) && !file.remote_id.empty()) {
         started = session->Start(file.file_path, std::string(name.begin(), name.end()),
-                                 file_transfer::Session::Clock::now(), id);
+                                 file_transfer::Session::Clock::now(), id, file.resume_offset);
         if (started) senders_.emplace(id, Sender{session, events, file.remote_id});
       }
     }

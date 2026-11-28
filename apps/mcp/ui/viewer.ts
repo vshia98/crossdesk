@@ -52,6 +52,15 @@ root.innerHTML = `
           </div>
           <div id="saved-unlock-field" hidden><label for="saved-unlock-password">系统锁屏密码</label><input id="saved-unlock-password" type="password" autocomplete="off" maxlength="256"></div>
         </details>
+        <details id="trusted-device"><summary>可信设备配对</summary>
+          <p class="field-hint">在被控电脑的“管理可信设备”中添加下面的配对信息，并核对指纹。</p>
+          <button type="button" id="show-pairing">显示本机配对信息</button>
+          <div id="pairing-result" hidden>
+            <label for="pairing-info">公开配对信息</label><input id="pairing-info" readonly>
+            <button type="button" id="copy-pairing">复制配对信息</button>
+            <label for="pairing-fingerprint">SHA-256 指纹</label><input id="pairing-fingerprint" readonly>
+          </div>
+        </details>
         <details id="advanced"><summary>高级设置</summary>
           <label for="server">服务器</label><input id="server" placeholder="自建信令服务器" required autocomplete="off">
           <div class="row"><div><label for="port">端口</label><input id="port" type="number" min="1" max="65535" value="9099"></div><div><label for="display">显示器索引</label><input id="display" type="number" min="0" max="63" value="0"></div></div>
@@ -90,6 +99,7 @@ root.innerHTML = `
     </div>
     <div class="video-options"><button id="video-retry" hidden>重新加载画面</button><button id="video-browser" hidden>在浏览器中观看</button></div>
     <p id="panel-status" class="panel-status" role="status" hidden></p>
+    <p id="audio-recovery-status" class="panel-status" role="status" hidden>已重连，声音未恢复。可在会话菜单中重新开启声音。</p>
   </section>
 </main>
 <div id="session-menu" class="session-menu" role="dialog" aria-label="会话选项" hidden>
@@ -190,6 +200,8 @@ const messages: Record<string, string> = {
   UNLOCK_CREDENTIAL_REQUIRED: "请输入系统锁屏密码。",
   UNLOCK_EXPIRED: "解锁请求已失效，请让 Agent 重新观察锁屏并发起请求。",
   UNLOCK_NOT_CONFIRMED: "系统解锁状态尚待确认，请检查远端画面。",
+  NATIVE_TRUST_UNSUPPORTED: "请更新本机的 CrossDesk CLI，以启用可信设备配对。",
+  TRUST_IDENTITY_UNAVAILABLE: "无法读取或保存本机配对身份，请检查配置目录和访问权限。",
   NATIVE_UNLOCK_UNSUPPORTED: "请更新原生 CLI，以启用锁屏解锁。",
   SAVE_DEVICE_REQUIRED: "请先保存设备，再保存锁屏密码。",
   SAVE_UNLOCK_REQUIRED: "请勾选保存锁屏密码。",
@@ -463,6 +475,9 @@ function renderStatus(s: Data) {
   const lost = ["closed", "failed"].includes(s.state);
   if (lost && !disconnectedByUser && ["ready", "waiting_frame"].includes(status.state)) showError(new Error("CONNECTION_LOST"));
   const changedSession = s.session_id !== status.session_id;
+  if (s.audio_recovery_error && (changedSession || !status.audio_recovery_error))
+    void audioPlayer.enable(false);
+  element("audio-recovery-status").hidden = !connected || !s.audio_recovery_error;
   status = s;
   element<HTMLButtonElement>("audio-play").disabled = !connected || usePreview;
   input("audio-volume").disabled = !connected || usePreview;
@@ -590,6 +605,25 @@ async function connect() {
     renderStatus(status);
   }
 }
+element("show-pairing").onclick = async () => {
+  const button = element<HTMLButtonElement>("show-pairing");
+  button.disabled = true;
+  try {
+    const info = await invoke("pairing_info");
+    input("pairing-info").value = info.pairing;
+    input("pairing-fingerprint").value = info.fingerprint;
+    element("pairing-result").hidden = false;
+    button.hidden = true;
+  } catch (error) { showError(error); }
+  finally { button.disabled = false; }
+};
+element("copy-pairing").onclick = async () => {
+  const field = input("pairing-info");
+  try {
+    await navigator.clipboard.writeText(field.value);
+    text("copy-pairing", "已复制");
+  } catch { field.focus(); field.select(); text("copy-pairing", "请手动复制所选文本"); }
+};
 element("connect").onclick = () => {
   void connect();
 };
@@ -830,6 +864,7 @@ async function start() {
     const names: Record<string, string> = {
       ready: "crossdesk_ui_ready",
       devices: "crossdesk_ui_list_devices",
+      pairing_info: "crossdesk_ui_pairing_info",
       status: "crossdesk_ui_get_session",
       connect: "crossdesk_ui_connect",
       video_open: "crossdesk_video_open",

@@ -17,6 +17,7 @@ using Json = FileBrowser::Json;
 namespace fs = std::filesystem;
 constexpr size_t kPageEntries = 512;
 constexpr size_t kPageBytes = 45000;
+constexpr uint64_t kResumeMinimumBytes = 16 * 1024 * 1024;
 fs::path PathFromUtf8(std::string_view value) {
   return fs::path(std::u8string(value.begin(), value.end()));
 }
@@ -123,16 +124,20 @@ fs::path Destination(const fs::path& root, std::string relative, bool generic) {
 }
 }
 
-FileBrowser::FileBrowser(Send send, Enqueue enqueue, Reserve reserve, Cancel cancel)
+FileBrowser::FileBrowser(Send send, Enqueue enqueue, Reserve reserve, Cancel cancel, ResumeHooks resume)
     : send_(std::move(send)), enqueue_(std::move(enqueue)), reserve_(std::move(reserve)), cancel_(std::move(cancel)),
-      worker_([this] { Run(); }) {}
+      resume_(std::move(resume)), worker_([this] { Run(); }) {
+  if (resume_.digest) hash_worker_ = std::thread([this] { RunHashJobs(); });
+}
 FileBrowser::~FileBrowser() { Stop(); }
 void FileBrowser::Stop() {
-  { std::lock_guard lock(mutex_); stopping_ = true; jobs_.clear();
+  { std::lock_guard lock(mutex_); stopping_ = true; jobs_.clear(); hash_jobs_.clear();
     for (const auto& [_, listing] : listings_) listing->cancelled = true;
     listings_.clear();
   }
   wake_.notify_all();
+  hash_wake_.notify_all();
+  if (hash_worker_.joinable()) hash_worker_.join();
   if (worker_.joinable()) worker_.join();
 }
 void FileBrowser::Post(const std::string& peer, std::function<void()> work) {
@@ -169,6 +174,19 @@ void FileBrowser::Run() {
         pending.complete(Failure("timeout"));
       }
     }
+  }
+}
+void FileBrowser::RunHashJobs() {
+  for (;;) {
+    std::function<void()> work;
+    {
+      std::unique_lock lock(mutex_);
+      hash_wake_.wait(lock, [this] { return stopping_ || !hash_jobs_.empty(); });
+      if (stopping_) return;
+      work = std::move(hash_jobs_.front());
+      hash_jobs_.pop_front();
+    }
+    work();
   }
 }
 bool FileBrowser::Current(const std::string& peer, uint64_t generation) {
@@ -476,6 +494,9 @@ void FileBrowser::Serve(const std::string& peer, const Json& message) {
   try {
     const auto op = Text(message, "op");
     if (op == "list") result = DirectoryPage(peer, message);
+    else if (op == "resume_probe") {
+      result = {{"ok", true}, {"sha256_resume", resume_.reserve && resume_.available && resume_.available(peer)}};
+    }
     else if (op == "list_cancel") {
       const auto [token, _] = ParseCursor(Text(message, "cursor"));
       directory_snapshots_.erase({peer, token});
@@ -488,15 +509,30 @@ void FileBrowser::Serve(const std::string& peer, const Json& message) {
         throw std::runtime_error("invalid_request");
       const auto& items = message.at("items");
       if (!items.is_array() || items.empty() || items.size() > 64) throw std::runtime_error("invalid_request");
+      result = {{"ok", true}};
       for (const auto& item : items) {
         if (!Current(peer, active_generation_)) return;
         if (!item.at("file_id").is_number_unsigned()) throw std::runtime_error("invalid_request");
         const auto id = item.at("file_id").get<uint64_t>();
         if (id > UINT32_MAX) throw std::runtime_error("invalid_request");
         auto dir = Destination(root, Text(item, "directory"), generic);
-        if (id && !reserve_(peer, static_cast<uint32_t>(id), dir)) throw std::runtime_error("directory_not_writable");
+        if (!id) continue;
+        const auto file_id = static_cast<uint32_t>(id);
+        if (item.contains("resume") && resume_.reserve && resume_.available && resume_.available(peer)) {
+          const auto& offer = item.at("resume");
+          file_transfer::ResumeOffer value;
+          value.name = Text(offer, "name");
+          value.sha256 = Text(offer, "sha256");
+          if (!offer.at("size").is_number_unsigned() || value.name.empty() ||
+              value.sha256.size() != 64 || value.sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::runtime_error("invalid_request");
+          value.size = offer.at("size").get<uint64_t>();
+          if (value.size < kResumeMinimumBytes || value.size > INT64_MAX) throw std::runtime_error("invalid_request");
+          const auto offset = resume_.reserve(peer, file_id, dir, value);
+          if (!offset) throw std::runtime_error("directory_not_writable");
+          result["resume_offsets"][std::to_string(file_id)] = *offset;
+        } else if (!reserve_(peer, file_id, dir)) throw std::runtime_error("directory_not_writable");
       }
-      result = {{"ok", true}};
     } else if (op == "cancel") {
       const auto& id = message.at("file_id");
       if (!id.is_number_unsigned() || id.get<uint64_t>() > UINT32_MAX || !id.get<uint32_t>())
@@ -533,7 +569,8 @@ void FileBrowser::Upload(const std::string& peer, const std::vector<std::string>
       else if (fs::is_regular_file(status)) {
         std::ifstream input(path, std::ios::binary);
         if (!input) throw std::runtime_error("file_unreadable");
-        files.push_back({file_transfer::Session::NextFileId(), Utf8(path), WireDirectory(relative.parent_path())});
+        files.push_back({file_transfer::Session::NextFileId(), Utf8(path), WireDirectory(relative.parent_path()),
+                         fs::file_size(path)});
       } else throw std::runtime_error("unsupported_file");
     };
     // Validate the entire selection before creating remote folders or sending.
@@ -551,11 +588,47 @@ void FileBrowser::Upload(const std::string& peer, const std::vector<std::string>
     auto job = std::make_shared<UploadJob>();
     job->files = std::move(files); job->destination = destination; job->notify_peer = notify_peer;
     job->transfer_id = transfer_id;
-    UploadNext(peer, job);
+    if (resume_.digest && std::any_of(job->files.begin(), job->files.end(),
+        [](const UploadItem& item) { return item.size >= kResumeMinimumBytes; })) {
+      Request(peer, {{"op", "resume_probe"}}, [this, peer, job](const Json& reply) {
+        if (reply.value("sha256_resume", Json{}) == true && reply.value("ok", false)) HashUpload(peer, job);
+        else UploadNext(peer, job);  // Older peers can still receive the original wire format.
+      });
+    } else UploadNext(peer, job);
   } catch (const std::exception& error) {
     Publish(peer, 0, Failure(error.what()));
     throw;
   }
+}
+
+void FileBrowser::HashUpload(const std::string& peer, const std::shared_ptr<UploadJob>& job) {
+  const auto generation = active_generation_;
+  {
+    std::lock_guard lock(mutex_);
+    if (stopping_ || generations_[peer] != generation) return;
+    if (hash_jobs_.size() < 16) {
+      hash_jobs_.push_back([this, peer, generation, job] {
+        const auto cancelled = [&] { return !Current(peer, generation); };
+        bool success = true;
+        try {
+          for (auto& file : job->files) {
+            if (cancelled()) return;
+            if (file.size < kResumeMinimumBytes) continue;
+            file.digest = resume_.digest(PathFromUtf8(file.path), cancelled);
+            if (file.digest.empty()) { success = false; break; }
+          }
+        } catch (const std::exception&) { success = false; }
+        Post(peer, [this, peer, generation, job, success] {
+          if (!Current(peer, generation)) return;
+          if (success) UploadNext(peer, job);
+          else Report(peer, Failure("file_unreadable"), job->notify_peer, job->transfer_id);
+        });
+      });
+      hash_wake_.notify_one();
+      return;
+    }
+  }
+  Report(peer, Failure("busy"), job->notify_peer, job->transfer_id);
 }
 
 void FileBrowser::UploadNext(const std::string& peer, const std::shared_ptr<UploadJob>& job) {
@@ -570,6 +643,8 @@ void FileBrowser::UploadNext(const std::string& peer, const std::shared_ptr<Uplo
   while (job->next < job->files.size() && items.size() < 32) {
     const auto& file = job->files[job->next];
     Json item{{"file_id", file.id}, {"directory", file.directory}};
+    if (!file.digest.empty())
+      item["resume"] = {{"name", Utf8(PathFromUtf8(file.path).filename())}, {"size", file.size}, {"sha256", file.digest}};
     const auto size = item.dump().size();
     if (!items.empty() && bytes + size > 44000) break;
     bytes += size; items.push_back(std::move(item)); ++job->next;
@@ -584,7 +659,18 @@ void FileBrowser::UploadNext(const std::string& peer, const std::shared_ptr<Uplo
         for (auto index = start; index < end; ++index) {
           if (!Current(peer, active_generation_)) return;
           const auto& file = job->files[index];
-          if (file.id && !enqueue_(peer, file.path, file.id)) {
+          uint64_t offset = 0;
+          const auto offsets = reply.find("resume_offsets");
+          if (offsets != reply.end()) {
+            const auto key = std::to_string(file.id);
+            if (!offsets->is_object() || (offsets->contains(key) &&
+                (!offsets->at(key).is_number_unsigned() || file.digest.empty() ||
+                 offsets->at(key).get<uint64_t>() > file.size))) {
+              Report(peer, Failure("invalid_request"), job->notify_peer, job->transfer_id); return;
+            }
+            offset = offsets->value(key, uint64_t{0});
+          }
+          if (file.id && !enqueue_(peer, file.path, file.id, offset)) {
             Report(peer, Failure("file_unreadable"), job->notify_peer, job->transfer_id); return;
           }
         }

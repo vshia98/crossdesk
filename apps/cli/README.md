@@ -89,7 +89,9 @@ crossdesk-cli 123456789 --display 1
 
 ## 功能范围与更多帮助
 
-CLI 仅控制远程电脑，不提供音频播放、文件传输、剪贴板同步或 IP 直连，也不能连接开启可信设备限制的电脑。被控端需要有可用桌面，自托管服务器需支持 CLI 临时身份。
+CLI 仅控制远程电脑，不提供音频播放、文件传输、剪贴板同步或 IP 直连。被控端需要有可用桌面，自托管服务器需支持 CLI 临时身份。
+
+可信设备配对使用一个专用目录。先运行 `crossdesk-cli pairing-info --json --pairing-dir <专用目录>`，在被控端的可信名单添加输出的 `pairing` 并核对 `fingerprint`。连接时传入相同的 `--pairing-dir <专用目录>`，或设置 `CROSSDESK_TRUST_DIR`。该目录中的签名密钥仅供当前本机用户读取。
 
 - [终端使用指南](docs/terminal-client.md)：参数、显示、输入、Pi 扩展和故障排查。
 - [npm 安装与分发](docs/npm-distribution.md)：平台要求、旧版迁移、打包和发布。

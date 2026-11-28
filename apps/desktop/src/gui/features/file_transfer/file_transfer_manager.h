@@ -33,7 +33,7 @@ class FileTransferManager {
   // A reserved ID keeps a DeskHub notification stable while waiting for a slot.
   bool ProcessSelectedFile(const std::string& path, const std::shared_ptr<RemoteSession>& props,
                            const std::string& file_label, const std::string& remote_id = "",
-                           uint32_t file_id = 0);
+                           uint32_t file_id = 0, uint64_t resume_offset = 0);
   void HandleAck(const char* data, size_t size, PeerEventHandler* handler, const std::string& remote);
   void Receive(const char* data, size_t size, PeerEventHandler* handler, const std::string& remote);
   void Connected(PeerEventHandler* handler, const std::string& remote);
@@ -92,6 +92,7 @@ class FileTransferManager {
   std::map<std::string, std::shared_ptr<PeerEventHandler>> browser_peers_;
   std::set<std::string> browser_opened_;
   std::set<std::string> browser_supported_;
+  std::shared_ptr<file_transfer::ResumeCache> resume_cache_;
   FileBrowser browser_;
 };
 

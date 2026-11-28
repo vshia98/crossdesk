@@ -143,7 +143,7 @@ Pairing information contains only the public key, device name, and ID, with no p
 
 Adding or removing a device takes effect immediately. With the restriction enabled, **Remove trust** disconnects that device’s sessions, and an empty list rejects all controllers. The dialog also lets you add connected controllers that have completed identity verification.
 
-**Compatibility:** Use a recent desktop, iOS, Android, or HarmonyOS mobile client with pairing support. On a phone or tablet, copy the pairing information under **Settings → This device’s pairing info** and add it on the host computer. Older clients and the current terminal CLI cannot connect to a host with this restriction enabled.
+**Compatibility:** Use a recent desktop, iOS, Android, or HarmonyOS mobile client with pairing support. On a phone or tablet, copy the pairing information under **Settings → This device’s pairing info** and add it on the host computer. In the AI panel, use the trusted-device section. The terminal CLI provides the `pairing-info` command.
 
 Before reinstalling, clearing application data, or moving to another computer, see [identity backup and migration](docs/CONNECTIONS.md#backup) (Chinese). An ID and password alone cannot restore a bound desktop identity; a changed identity must be paired again.
 
@@ -255,7 +255,7 @@ crossdesk-cli 123456789 --server relay.example.org --renderer ansi
 crossdesk-cli 123456789 --server relay.example.org --renderer kitty
 ```
 
-The CLI connects by device ID. Direct IP, audio playback, file transfer, clipboard synchronization, and hosts with trusted-device restrictions are not currently supported. The host needs CrossDesk and an available desktop session. Self-hosted servers must support CLI connections.
+The CLI connects by device ID. Direct IP, audio playback, file transfer, and clipboard synchronization are not currently supported. Use `pairing-info` to pair with hosts that require trusted devices. The host needs CrossDesk and an available desktop session. Self-hosted servers must support CLI connections.
 
 [Complete CLI guide](apps/cli/README.md) · [Options, Pi extension, and source builds](apps/cli/docs/terminal-client.md) · [Installation troubleshooting](apps/cli/docs/npm-distribution.md) (Chinese)
 

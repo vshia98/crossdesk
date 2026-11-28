@@ -75,7 +75,7 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
   window_->on_sort([this](bool remote, int column) {
     auto& pane = panes_[remote];
     if (column < 0 || column > 2 || pane.busy || !pane.loaded ||
-        !pane.error.empty() || window_->get_drag_active()) return;
+        !pane.listing.error.empty() || window_->get_drag_active()) return;
     const auto sort_column = static_cast<SortColumn>(column);
     pane.sort_descending = pane.sort_column == sort_column ? !pane.sort_descending
         : sort_column != SortColumn::Name;
@@ -137,8 +137,8 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
     auto& pane = panes_[remote];
     if (index < 0 || index >= static_cast<int>(pane.tree->row_count())) return;
     const std::string path(pane.tree->row_data(index)->path);
-    if (!pane.expanded.erase(path)) {
-      pane.expanded.insert(path);
+    if (!pane.listing.expanded.erase(path)) {
+      pane.listing.expanded.insert(path);
       if (!pane.directories.count(path)) Navigate(remote, path, true);
     }
     UpdateTree(remote);
@@ -257,7 +257,7 @@ void FileBrowserWindow::Show() {
     show_pending_ = true;
     ShowWhenReady();
   }
-  if (!panes_[1].busy && !panes_[1].error.empty()) Navigate(true, panes_[1].path);
+  if (!panes_[1].busy && !panes_[1].listing.error.empty()) Navigate(true, panes_[1].path);
 }
 void FileBrowserWindow::ShowWhenReady() {
   if (!show_pending_ || !NativeWindowReady(window_->window())) return;
@@ -270,7 +270,7 @@ void FileBrowserWindow::ShowWhenReady() {
 }
 void FileBrowserWindow::OpenDirectory(bool remote, const std::string& path) {
   const auto& pane = panes_[remote];
-  if (!SessionConnected() || !pane.loaded || pane.busy || !pane.error.empty() ||
+  if (!SessionConnected() || !pane.loaded || pane.busy || !pane.listing.error.empty() ||
       window_->get_drag_active()) return;
   // Resolve the menu target by path, never by a row index that can change.
   const auto entry = std::find_if(pane.entries.begin(), pane.entries.end(), [&](const auto& item) {
@@ -292,7 +292,7 @@ void FileBrowserWindow::Navigate(bool remote, const std::string& path, bool tree
   const auto id = transfers_.browser().List(remote_, path, !remote);
   requests_[id] = {remote, tree, path};
   if (!tree) {
-    pane.request = id; pane.busy = true; pane.error.clear(); pane.loading.clear();
+    pane.request = id; pane.busy = true; pane.listing.error.clear(); pane.loading.clear();
     pane.selected.clear(); UpdatePane(remote);
   }
 }
@@ -343,7 +343,7 @@ void FileBrowserWindow::UpdatePane(bool remote) {
     window_->set_remote_filter(S(pane.filter));
     window_->set_remote_hidden(pane.show_hidden);
     window_->set_remote_busy(pane.busy); window_->set_remote_status(S(summary));
-    window_->set_remote_error(S(pane.error)); window_->set_remote_up(up);
+    window_->set_remote_error(S(pane.listing.error)); window_->set_remote_up(up);
     window_->set_remote_selected(static_cast<int>(pane.selected.size())); window_->set_remote_all(all);
   } else {
     window_->set_local_sort_column(static_cast<int>(pane.sort_column));
@@ -352,7 +352,7 @@ void FileBrowserWindow::UpdatePane(bool remote) {
     window_->set_local_filter(S(pane.filter));
     window_->set_local_hidden(pane.show_hidden);
     window_->set_local_busy(pane.busy); window_->set_local_status(S(summary));
-    window_->set_local_error(S(pane.error)); window_->set_local_up(up);
+    window_->set_local_error(S(pane.listing.error)); window_->set_local_up(up);
     window_->set_local_selected(static_cast<int>(pane.selected.size())); window_->set_local_all(all);
   }
   UpdateAvailability();
@@ -363,8 +363,10 @@ void FileBrowserWindow::UpdateTree(bool remote) {
   std::vector<ui::BrowserTreeEntry> rows;
   const auto append = [&](auto&& self, const std::string& path, const std::string& name, int depth) -> void {
     if (depth > 24) return;
-    const bool expanded = pane.expanded.count(path);
-    rows.push_back({S(name), S(path), depth, expanded, pane.path == path});
+    const bool expanded = pane.listing.expanded.count(path);
+    const auto error = pane.listing.tree_errors.find(path);
+    rows.push_back({S(name), S(path), depth, expanded, pane.path == path,
+                    error == pane.listing.tree_errors.end() ? slint::SharedString{} : S(error->second)});
     if (expanded) {
       const auto it = pane.directories.find(path);
       if (it != pane.directories.end())
@@ -382,7 +384,7 @@ void FileBrowserWindow::UpdateTree(bool remote) {
 }
 bool FileBrowserWindow::TransferReady() const {
   return window_->get_connected() && panes_[0].loaded && panes_[1].loaded &&
-      !panes_[0].busy && !panes_[1].busy && panes_[0].error.empty() && panes_[1].error.empty() &&
+      !panes_[0].busy && !panes_[1].busy && panes_[0].listing.error.empty() && panes_[1].listing.error.empty() &&
       panes_[0].path != "@roots" && panes_[1].path != "@roots" &&
       std::string(window_->get_local_path()) == panes_[0].path &&
       std::string(window_->get_remote_path()) == panes_[1].path;
@@ -528,8 +530,7 @@ bool FileBrowserWindow::Tick() {
     requests_.erase(found);
     if (!request.tree) pane.busy = false;
     if (!event.result.value("ok", false)) {
-      pane.error = Error(event.result.value("error", "unknown"));
-      if (request.tree) pane.expanded.erase(request.path);
+      pane.listing.Failed(request.tree, request.path, Error(event.result.value("error", "unknown")));
     } else {
       try {
         const auto path = event.result.at("path").get<std::string>();
@@ -569,11 +570,12 @@ bool FileBrowserWindow::Tick() {
           if (pane.path != path) pane.filter.clear();
           pane.path = path; pane.parent = event.result.at("parent").get<std::string>();
           if (request.path.empty()) pane.home = path;
-          pane.entries = std::move(sortable); pane.error.clear(); pane.loaded = true;
+          pane.entries = std::move(sortable); pane.loaded = true;
           SortEntries(pane);
-          pane.expanded.insert(path);
         }
-      } catch (...) { pane.error = Error("unknown"); }
+        pane.listing.Loaded(request.tree, path);
+        if (request.path != path) pane.listing.tree_errors.erase(request.path);
+      } catch (...) { pane.listing.Failed(request.tree, request.path, Error("invalid_listing")); }
     }
     if (!request.tree) {
       if (request.remote) window_->set_remote_path(S(pane.path)); else window_->set_local_path(S(pane.path));

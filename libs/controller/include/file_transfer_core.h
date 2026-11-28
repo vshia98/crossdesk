@@ -8,6 +8,8 @@
 #define _FILE_TRANSFER_CORE_H_
 
 #include <file_transfer_format.h>
+#include "file_resume.h"
+#include "file_rename_exclusive.h"
 #include <stream_names.h>
 #include <algorithm>
 #include <array>
@@ -78,25 +80,40 @@ class Session {
   // Keep reservations until consumed: other queued files may take hours.
   bool ReserveDirectory(uint32_t id, const std::filesystem::path& directory) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (closed_ || !id || incoming_.count(id) || cancelled_incoming_.count(id) ||
-        destinations_.size() >= 8192)
+    if (!CanReserve(id))
       return false;
     return destinations_.emplace(id, directory).second;
   }
+  std::optional<uint64_t> ReserveResume(uint32_t id, const std::filesystem::path& directory,
+      const std::string& peer, const ResumeOffer& offer, std::shared_ptr<ResumeCache> cache) {
+    std::lock_guard lock(mutex_);
+    if (!CanReserve(id) || options_.receive_subdirectory || !cache || peer.empty() || !offer.Valid())
+      return {};
+    std::error_code ec;
+    const auto canonical = std::filesystem::canonical(directory, ec);
+    if (ec || !std::filesystem::is_directory(canonical, ec)) return {};
+    ResumeCache::Key key{peer, canonical, offer};
+    auto checkpoint = cache->Take(key);
+    const auto offset = checkpoint ? checkpoint->bytes : uint64_t{0};
+    reservations_.emplace(id, Resume{std::move(cache), std::move(key), std::move(checkpoint)});
+    return offset;
+  }
   bool Start(const std::filesystem::path& path, const std::string& name,
-             Clock::time_point now = Clock::now(), uint32_t id = 0) {
+             Clock::time_point now = Clock::now(), uint32_t id = 0, uint64_t offset = 0) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (closed_ || outgoing_ || !send_ || name.empty() || name.size() > UINT16_MAX) return false;
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) return false;
     const auto size = std::filesystem::file_size(path, ec);
-    if (ec || size > INT64_MAX) return false;
+    if (ec || size > INT64_MAX || offset > size) return false;
     Outgoing file;
     file.input.open(path, std::ios::binary);
+    if (offset) file.input.seekg(static_cast<std::streamoff>(offset));
     if (!file.input) return false;
+    file.sent = file.acked = offset;
     file.id = id ? id : NextFileId();
     file.name = name; file.path = path; file.total = size; file.updated = now;
-    state_ = {file.id, size, 0, Status::Sending};
+    state_ = {file.id, size, offset, Status::Sending};
     outgoing_ = std::move(file);
     Notify(name, 0, true, "");
     return true;
@@ -104,7 +121,7 @@ class Session {
 
   // At most one chunk per pump; bound queued but unacknowledged bytes to 1 MiB.
   bool Pump(Clock::time_point now = Clock::now()) {
-    std::vector<FileTransferAck> expired;
+    std::vector<FileTransferAck> feedback;
     std::vector<char> chunk;
     uint32_t id = 0;
     {
@@ -115,11 +132,36 @@ class Session {
         else ++it;
       }
       for (auto it = incoming_.begin(); it != incoming_.end();) {
+        auto& file = it->second;
+        if (file.verification) {
+          const auto state = file.verification->state.load();
+          if (state == ResumeCache::Verification::Pending) {
+            if (now - file.updated >= std::chrono::seconds(5)) {
+              feedback.push_back({kFileAckMagic, it->first, file.received, file.total, 0});
+              file.updated = now;
+            }
+            ++it;
+            continue;
+          }
+          const bool success = state == ResumeCache::Verification::Matched && Publish(file);
+          feedback.push_back({kFileAckMagic, it->first, file.received, file.total, success ? 1u : 2u});
+          if (success) Completed(it->first, file);
+          else {
+            NotifyReceive(it->first, file, ReceiveStatus::Failed);
+            Notify(file.name, -1, false, "");
+            Remove(file);
+          }
+          cancelled_incoming_[it->first] = now;
+          it = incoming_.erase(it);
+          continue;
+        }
         if (now - it->second.updated < timeout_) { ++it; continue; }
-        expired.push_back({kFileAckMagic, it->first, it->second.received, it->second.total, 2});
+        feedback.push_back({kFileAckMagic, it->first, it->second.received, it->second.total, 2});
         NotifyReceive(it->first, it->second, ReceiveStatus::Failed);
         Notify(it->second.name, -1, false, "");
-        Remove(it->second); it = incoming_.erase(it);
+        Suspend(it->second);
+        cancelled_incoming_[it->first] = now;
+        it = incoming_.erase(it);
       }
       if (outgoing_) {
         auto& file = *outgoing_;
@@ -144,7 +186,7 @@ class Session {
         }
       }
     }
-    for (const auto& ack : expired) SendAck(ack);
+    for (const auto& ack : feedback) SendAck(ack);
     if (!chunk.empty() && send_(kFileStream, chunk.data(), chunk.size()) != 0) {
       std::lock_guard<std::mutex> lock(mutex_);
       if (outgoing_ && outgoing_->id == id) FinishSend(false);
@@ -167,6 +209,9 @@ class Session {
       }
       return;
     }
+    // An upgraded receiver periodically acknowledges all bytes while its disk
+    // checksum is running. Only the commit ACK marks a transfer as complete.
+    if (file.last && ack.acked_offset == file.total) file.updated = now;
     if (ack.acked_offset <= file.acked) return;
     file.acked = ack.acked_offset; file.updated = now;
     state_.acknowledged = file.acked;
@@ -235,10 +280,22 @@ class Session {
     int percent = -1;
     Clock::time_point updated;
   };
+  struct Resume {
+    std::shared_ptr<ResumeCache> cache;
+    ResumeCache::Key key;
+    std::optional<ResumeCache::Partial> checkpoint;
+  };
+  bool CanReserve(uint32_t id) const {
+    return !closed_ && id && !incoming_.count(id) && !cancelled_incoming_.count(id) &&
+        !destinations_.count(id) && !reservations_.count(id) &&
+        destinations_.size() + reservations_.size() < 8192;
+  }
   struct Incoming {
     std::string name;
     std::filesystem::path path, partial, folder, directory;
     std::ofstream output;
+    std::optional<Resume> resume;
+    std::shared_ptr<ResumeCache::Ticket> verification;
     uint64_t total = 0, received = 0;
     bool first = false, last = false;
     std::map<uint64_t, uint64_t> ranges;
@@ -259,7 +316,7 @@ class Session {
           (it != incoming_.end() && h.total_size != it->second.total))
         return ack;
       cancelled_incoming_[h.file_id] = now;
-      destinations_.erase(h.file_id);
+      DiscardReservation(h.file_id);
       if (it != incoming_.end()) {
         NotifyReceive(h.file_id, it->second, ReceiveStatus::Cancelled);
         Notify(it->second.name, -1, false, "");
@@ -273,7 +330,8 @@ class Session {
     if (cancelled_incoming_.count(h.file_id))
       return {kFileAckMagic, h.file_id, 0, h.total_size, 2};
     auto reject = [&]() {
-      destinations_.erase(h.file_id);
+      if (it != incoming_.end() || reservations_.count(h.file_id)) cancelled_incoming_[h.file_id] = now;
+      DiscardReservation(h.file_id);
       if (it != incoming_.end()) {
         NotifyReceive(h.file_id, it->second, ReceiveStatus::Failed);
         Notify(it->second.name, -1, false, ""); Remove(it->second); incoming_.erase(it);
@@ -300,30 +358,53 @@ class Session {
         file.directory = destination->second;
         destinations_.erase(destination);
       }
+      if (const auto reserved = reservations_.find(h.file_id); reserved != reservations_.end()) {
+        file.resume.emplace(std::move(reserved->second));
+        reservations_.erase(reserved);
+        file.directory = file.resume->key.directory;
+        file.name = SafeName(file.resume->key.offer.name);
+        if (h.total_size != file.resume->key.offer.size ||
+            (first && chunk.file_name != file.resume->key.offer.name)) {
+          if (file.resume->checkpoint) file.resume->checkpoint->Remove();
+          return reject();
+        }
+      }
       std::error_code ec;
       std::filesystem::create_directories(file.directory, ec);
-      if (ec || (directory_.empty() && options_.receive_subdirectory)) return reject();
+      if (ec || (directory_.empty() && options_.receive_subdirectory)) {
+        if (file.resume && file.resume->checkpoint) file.resume->checkpoint->Remove();
+        return reject();
+      }
       // Reserve a unique staging directory even when two peers use the same ID.
       static std::atomic<uint64_t> serial{0};
-      for (int attempt = 0; attempt < 100; ++attempt) {
-        const auto token = std::to_string(h.file_id) + "-" +
-            std::to_string(Clock::now().time_since_epoch().count()) + "-" + std::to_string(++serial);
-        file.folder = file.directory / (options_.receive_subdirectory ? token : ".crossdesk-" + token);
-        if (std::filesystem::create_directory(file.folder, ec)) break;
-        if (ec || attempt == 99) return reject();
+      if (file.resume && file.resume->checkpoint) {
+        auto& saved = *file.resume->checkpoint;
+        if (!saved.Valid()) { saved.Remove(); return reject(); }
+        file.folder = saved.folder;
+        file.received = saved.bytes;
+        file.first = true;
+        file.ranges.emplace(0, saved.bytes);
+        file.resume->checkpoint.reset();
+      } else {
+        for (int attempt = 0; attempt < 100; ++attempt) {
+          const auto token = std::to_string(h.file_id) + "-" +
+              std::to_string(Clock::now().time_since_epoch().count()) + "-" + std::to_string(++serial);
+          file.folder = file.directory / (options_.receive_subdirectory ? token : ".crossdesk-" + token);
+          if (std::filesystem::create_directory(file.folder, ec)) break;
+          if (ec || attempt == 99) return reject();
+        }
       }
-      file.path = file.folder / NamePath(file.name);
       file.partial = file.folder / ".partial";
-      file.output.open(file.partial, std::ios::binary | std::ios::trunc);
+      file.output.open(file.partial, std::ios::binary | (file.received ? std::ios::in : std::ios::trunc));
       if (!file.output) { Remove(file); return reject(); }
       it = incoming_.emplace(h.file_id, std::move(file)).first;
     }
     auto& file = it->second;
-    if (h.total_size != file.total || (first && file.first) ||
+    if (file.verification || h.total_size != file.total || (first && file.first) ||
+        (first && file.resume && chunk.file_name != file.resume->key.offer.name) ||
         !AddRange(file, h.offset, h.offset + chunk.payload_size)) return reject();
     if (first) {
       file.first = true; file.name = SafeName(chunk.file_name);
-      file.path = file.folder / NamePath(file.name);
     }
     file.last |= last;
     // KCP's RTP and timer callbacks can race: ACK only contiguous coverage.
@@ -332,40 +413,85 @@ class Session {
     file.output.seekp(static_cast<std::streamoff>(h.offset));
     file.output.write(chunk.payload, chunk.payload_size);
     if (complete) { file.output.flush(); file.output.close(); }
-    if (file.output.fail() || (complete && !Publish(file))) return reject();
+    if (file.output.fail()) return reject();
     file.updated = now;
+    if (complete && file.resume) {
+      file.verification = file.resume->cache->Verify(file.partial, file.resume->key.offer.sha256);
+      NotifyReceive(h.file_id, file, ReceiveStatus::Receiving);
+      return {kFileAckMagic, h.file_id, file.received, file.total, 0};
+    }
+    if (complete && !Publish(file)) return reject();
     const FileTransferAck ack{kFileAckMagic, h.file_id, file.received, file.total, complete ? 1u : 0u};
-    NotifyReceive(h.file_id, file, complete ? ReceiveStatus::Completed : ReceiveStatus::Receiving);
     if (complete) {
-      const auto path = file.path.u8string();
-      Notify(file.name, 1, false, std::string(path.begin(), path.end()));
+      Completed(h.file_id, file);
       incoming_.erase(it);
-    } else Report(file.name, file.received, file.total, false, file.percent);
+    } else {
+      NotifyReceive(h.file_id, file, ReceiveStatus::Receiving);
+      Report(file.name, file.received, file.total, false, file.percent);
+    }
     return ack;
+  }
+  void Completed(uint32_t id, const Incoming& file) {
+    NotifyReceive(id, file, ReceiveStatus::Completed);
+    const auto path = file.path.u8string();
+    Notify(file.name, 1, false, std::string(path.begin(), path.end()));
+  }
+  void DiscardReservation(uint32_t id) {
+    destinations_.erase(id);
+    const auto reserved = reservations_.find(id);
+    if (reserved != reservations_.end()) {
+      if (reserved->second.checkpoint) reserved->second.checkpoint->Remove();
+      reservations_.erase(reserved);
+    }
+  }
+  static void Suspend(Incoming& file) {
+    if (file.verification &&
+        file.verification->state.exchange(ResumeCache::Verification::Cancelled) == ResumeCache::Verification::Failed) {
+      Remove(file);
+      return;
+    }
+    if (file.output.is_open()) file.output.close();
+    if (!file.resume || !file.first || !file.received || file.output.fail()) { Remove(file); return; }
+    // Out-of-order writes may extend beyond the contiguous prefix. Only the
+    // bytes we can acknowledge survive a reconnect.
+    std::error_code ec;
+    if (std::filesystem::file_size(file.partial, ec) != file.received && !ec)
+      std::filesystem::resize_file(file.partial, file.received, ec);
+    if (ec) { Remove(file); return; }
+    file.resume->cache->Save(file.resume->key, {file.folder, file.received});
   }
   bool Publish(Incoming& file) {
     std::error_code ec;
     if (options_.receive_subdirectory) {
+      file.name = DestinationName(file.folder, file.name, "");
+      file.path = file.folder / NamePath(file.name);
       std::filesystem::rename(file.partial, file.path, ec);
       return !ec;
     }
     // Preserve the desktop's flat destination and timestamp suffix on conflict.
     // Hard-link publication is atomic and never overwrites another peer's file.
-    const auto original = NamePath(file.name);
     const auto stamp = std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count());
     for (unsigned attempt = 0; attempt < 1000; ++attempt) {
-      auto name = original;
+      std::string suffix;
       if (attempt) {
-        name = original.stem(); name += "_" + stamp;
-        if (attempt > 1) name += "_" + std::to_string(attempt);
-        name += original.extension();
+        suffix = "_" + stamp;
+        if (attempt > 1) suffix += "_" + std::to_string(attempt);
       }
-      file.path = file.directory / name;
-      ec.clear();
+      const auto name = DestinationName(file.directory, file.name, suffix);
+      file.path = file.directory / NamePath(name);
+      if (file.resume) {
+        ec = RenameExclusive(file.partial, file.path);
+        if (!ec) { file.name = name; Remove(file); return true; }
+        if (ec == std::errc::file_exists) continue;
+      }
       std::filesystem::create_hard_link(file.partial, file.path, ec);
-      if (!ec) { Remove(file); return true; }
+      if (!ec) { file.name = name; Remove(file); return true; }
       if (ec == std::errc::file_exists) continue;
+      // A verified large transfer is committed from the polling thread. On
+      // providers lacking both atomic operations, fail without exposing a
+      // partial destination or synchronously copying gigabytes on that thread.
+      if (file.resume) return false;
       // Some public folder providers disallow links. Exclusively create the
       // destination so a failed copy can remove only the file we just created.
 #if defined(_WIN32)
@@ -389,6 +515,7 @@ class Session {
       input.close();
       if (std::fclose(output) != 0) ok = false;
       if (!ok) { std::filesystem::remove(file.path, ec); return false; }
+      file.name = name;
       Remove(file); return true;
     }
     return false;
@@ -419,10 +546,60 @@ class Session {
     for (auto& ch : name)
       if (static_cast<unsigned char>(ch) < 32 || std::string(":*?\"<>|").find(ch) != std::string::npos) ch = '_';
     while (!name.empty() && (name.back() == '.' || name.back() == ' ')) name.pop_back();
-    if (name.empty() || name == ".partial" || name.size() > 240) return "received_file";
+    if (name.empty() || name == ".partial") return "received_file";
     return name;
   }
+
+  // Mounts differ even on the same platform: ext4 counts UTF-8 bytes, while
+  // APFS accepts hundreds of bytes in a single Unicode component. Test the
+  // actual directory without creating anything. Publication stays exclusive.
+  static std::string DestinationName(const std::filesystem::path& directory,
+                                     const std::string& name, const std::string& suffix) {
+    auto dot = name.rfind('.');
+    if (dot == 0 || dot == std::string::npos) dot = name.size();
+    std::string stem = name.substr(0, dot), extension = name.substr(dot);
+    const auto fits = [&](const std::string& candidate) {
+      const auto component = NamePath(candidate);
+#if defined(_WIN32)
+      if (component.native().size() > 255) return false;
+#endif
+      std::error_code ec;
+      (void)std::filesystem::symlink_status(directory / component, ec);
+      return ec != std::errc::filename_too_long;
+    };
+    auto candidate = stem + suffix + extension;
+    if (fits(candidate)) return candidate;
+
+    // Find the longest prefix accepted on this mount, cutting only between
+    // complete UTF-8 characters. Reserve the suffix and extension first.
+    const auto prefix = [](const std::string& value, const auto& accept) {
+      const auto boundary = [&](size_t n) {
+        while (n && n < value.size() && (static_cast<unsigned char>(value[n]) & 0xc0) == 0x80) --n;
+        return n;
+      };
+      size_t low = 0, high = value.size();
+      while (low < high) {
+        const auto mid = low + (high - low + 1) / 2;
+        if (accept(value.substr(0, boundary(mid)))) low = mid;
+        else high = mid - 1;
+      }
+      return value.substr(0, boundary(low));
+    };
+    size_t first = 1;
+    while (first < stem.size() && (static_cast<unsigned char>(stem[first]) & 0xc0) == 0x80) ++first;
+    const auto first_character = stem.substr(0, first);
+    if (!fits(first_character + suffix + extension))
+      extension = prefix(extension, [&](const std::string& ext) { return fits(first_character + suffix + ext); });
+    stem = prefix(stem, [&](const std::string& part) { return fits(part + suffix + extension); });
+    return stem + suffix + extension;
+  }
   static void Remove(Incoming& file) {
+    if (file.verification &&
+        file.verification->state.exchange(ResumeCache::Verification::Cancelled) == ResumeCache::Verification::Pending) {
+      // Windows may keep a file locked until an in-flight digest releases its
+      // read handle. The worker also drops its ticket after closing that handle.
+      file.verification->discard = true;
+    }
     if (file.output.is_open()) file.output.close();
     std::error_code ec;
     std::filesystem::remove(file.partial, ec);
@@ -457,7 +634,12 @@ class Session {
   }
   void Clear() {
     if (outgoing_) RemoveSource();
-    for (auto& entry : incoming_) Remove(entry.second);
+    for (auto& entry : incoming_) Suspend(entry.second);
+    for (auto& entry : reservations_) {
+      auto& resume = entry.second;
+      if (resume.checkpoint) resume.cache->Save(std::move(resume.key), std::move(*resume.checkpoint));
+    }
+    reservations_.clear();
     incoming_.clear();
     cancelled_incoming_.clear();
     destinations_.clear();
@@ -474,6 +656,7 @@ class Session {
   std::optional<Outgoing> outgoing_;
   std::map<uint32_t, Incoming> incoming_;
   std::map<uint32_t, std::filesystem::path> destinations_;
+  std::map<uint32_t, Resume> reservations_;
   std::map<uint32_t, Clock::time_point> cancelled_incoming_;
 };
 

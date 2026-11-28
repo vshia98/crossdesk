@@ -159,6 +159,8 @@ Open the folder button in the session toolbar to view local and remote file list
 
 The task list shows transfer status and progress, with controls to cancel unfinished tasks and clear completed records. Paths, filenames, and completion states in the image are illustrative.
 
+For files of **16 MiB or larger**, reconnect and select the same source file and destination folder to resume between supported desktop devices. Progress starts at the saved offset. The receiver verifies the entire file with SHA-256 before marking it complete. A changed file starts from zero. Keep the receiving app running. It retains interrupted transfers for up to 24 hours, with a combined limit of 32 files and 64 GiB. Cancelling a transfer discards its partial file. Older clients use the original transfer protocol.
+
 <p align="center">
   <img src="images/desktop-files-en.png" width="960" alt="File transfer window with local and remote file lists, transfer direction, and task status; all data is illustrative" />
 </p>
@@ -267,7 +269,7 @@ Open **☰ → Feedback & suggestions** in the main window. **Give feedback on G
 
 If the computer enables **Only allow trusted devices**, first copy the controller’s pairing information, add it to the computer’s trusted list, and compare fingerprints. On desktop, open **Settings → General → Privacy → Manage trusted devices**; on iOS, Android, and HarmonyOS mobile, open **Settings → This device’s pairing info**. The connection password is still required.
 
-Check that every controller you intend to use supports pairing before enabling the restriction. The current terminal CLI does not. See the [pairing and migration guide](CONNECTIONS.md#trusted-devices) (Chinese).
+Check that every controller you intend to use supports pairing before enabling the restriction. Use the trusted-device section in the AI connection panel or the CLI pairing-info command. See the [pairing and migration guide](CONNECTIONS.md#trusted-devices) (Chinese).
 
 <a id="ios"></a>
 

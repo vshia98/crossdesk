@@ -18,6 +18,7 @@
 
 #include "device_controller.h"
 #include "file_transfer.h"
+#include "file_resume.h"
 #include "localization.h"
 #include "platform.h"
 #include "platform/video_renderer.h"
@@ -81,7 +82,26 @@ void PeerEventHandler::SendClientInfo(MiniRtcPeerPtr* peer,
   }
 }
 
-PeerEventHandler::PeerEventHandler(GuiRuntime& owner) : owner_(owner) {
+std::string PeerEventHandler::ResumePeer(const std::string& remote) const {
+  if (direct_bound_) {
+    const auto session = direct_.lock();
+    if (!session || session->key != remote || !session->authorized || session->closing ||
+        !session->channel) return {};
+    if (session->incoming) {
+      // The controller's LAN transport ID changes on reconnect. Only a key
+      // proved on THIS handler may recover its previously received prefix.
+      const auto controller = owner_.VerifiedController(remote, this);
+      if (!controller) return {};
+      return file_transfer::LanResumeScope(file_transfer::LanPeerRole::Controller, controller->public_key);
+    }
+    return file_transfer::LanResumeScope(file_transfer::LanPeerRole::Host, session->channel->peer_fingerprint);
+  }
+  if (remote.empty() || signaling_host_.empty() || signaling_port_ <= 0) return {};
+  return nlohmann::json::array({"signal", signaling_host_, signaling_port_, remote}).dump();
+}
+
+PeerEventHandler::PeerEventHandler(GuiRuntime& owner, std::string signaling_host, int signaling_port)
+    : owner_(owner), signaling_host_(std::move(signaling_host)), signaling_port_(signaling_port) {
   owner_.transfers_.Connected(this, "");
 }
 

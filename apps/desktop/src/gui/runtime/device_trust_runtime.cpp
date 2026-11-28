@@ -194,10 +194,12 @@ void GuiRuntime::TickControllerTrust() {
   }
 }
 
-std::optional<TrustedDevices::Device> GuiRuntime::VerifiedController(const std::string& id) {
+std::optional<TrustedDevices::Device> GuiRuntime::VerifiedController(
+    const std::string& id, const PeerEventHandler* expected) {
   std::lock_guard lock(controller_trust_mutex_);
   const auto it = controller_trust_.find(id);
-  return it == controller_trust_.end() || it->second.invalid
+  return it == controller_trust_.end() || it->second.invalid || it->second.closing ||
+      (expected && it->second.events != expected)
       ? std::nullopt : it->second.verified;
 }
 bool GuiRuntime::TrustController(const std::string& id, const std::string& expected_key) {
