@@ -86,6 +86,17 @@ target("crossdesk_file_browser")
     add_files(path.join(source_dir, "libs/controller/src/file_browser.cpp"))
 target_end()
 
+local browser_test = path.join(source_dir, "libs/controller/tests/file_browser_path_test.cpp")
+if os.isfile(browser_test) then
+    target("file_browser_path_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_deps("crossdesk_file_browser")
+        add_files(browser_test)
+    target_end()
+end
+
 -- CLI source packages omit tests; full checkouts retain these existing targets.
 if os.isdir(path.join(wire_dir, "tests")) then
     target("crossdesk_wire_test")

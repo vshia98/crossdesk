@@ -24,6 +24,10 @@ std::string Utf8(const fs::path& path) {
   const auto value = path.u8string();
   return {value.begin(), value.end()};
 }
+std::string WireDirectory(const fs::path& relative) {
+  const auto value = relative.generic_u8string();
+  return {value.begin(), value.end()};
+}
 fs::path Home() {
 #ifdef _WIN32
   const auto* home = std::getenv("USERPROFILE");
@@ -87,12 +91,25 @@ fs::path ExistingDirectory(const std::string& path) {
   if (ec || !fs::is_directory(result, ec)) throw std::runtime_error("directory_unavailable");
   return result;
 }
-fs::path Destination(const fs::path& root, const std::string& relative) {
-  auto path = PathFromUtf8(relative);
-  if (path.is_absolute() || path.has_root_name()) throw std::runtime_error("invalid_path");
+fs::path Destination(const fs::path& root, std::string relative, bool generic) {
+  // Old senders used native separators without identifying their platform.
+  // New senders identify generic paths so POSIX names can contain backslashes.
+  if (!generic && relative.find('\\') != std::string::npos) {
+    if (relative.size() >= 2 && relative[1] == ':' &&
+        std::isalpha(static_cast<unsigned char>(relative[0])))
+      throw std::runtime_error("invalid_path");
+    std::replace(relative.begin(), relative.end(), '\\', '/');
+  }
+#ifdef _WIN32
+  if (generic && relative.find('\\') != std::string::npos)
+    throw std::runtime_error("invalid_path");  // Cannot represent this POSIX name.
+#endif
+  const auto path = PathFromUtf8(relative);
+  if (path.has_root_path()) throw std::runtime_error("invalid_path");
   auto result = root;
   for (const auto& component : path) {
-    if (component == "." || component == "..") throw std::runtime_error("invalid_path");
+    if (component == "." || component == ".." || component.has_root_path())
+      throw std::runtime_error("invalid_path");
     result /= component;
     std::error_code ec;
     // Do not follow links within a transferred folder hierarchy.
@@ -466,6 +483,9 @@ void FileBrowser::Serve(const std::string& peer, const Json& message) {
     }
     else if (op == "prepare") {
       auto root = ExistingDirectory(Text(message, "destination"));
+      const bool generic = message.contains("directory_format");
+      if (generic && message.at("directory_format") != "generic")
+        throw std::runtime_error("invalid_request");
       const auto& items = message.at("items");
       if (!items.is_array() || items.empty() || items.size() > 64) throw std::runtime_error("invalid_request");
       for (const auto& item : items) {
@@ -473,7 +493,7 @@ void FileBrowser::Serve(const std::string& peer, const Json& message) {
         if (!item.at("file_id").is_number_unsigned()) throw std::runtime_error("invalid_request");
         const auto id = item.at("file_id").get<uint64_t>();
         if (id > UINT32_MAX) throw std::runtime_error("invalid_request");
-        auto dir = Destination(root, Text(item, "directory"));
+        auto dir = Destination(root, Text(item, "directory"), generic);
         if (id && !reserve_(peer, static_cast<uint32_t>(id), dir)) throw std::runtime_error("directory_not_writable");
       }
       result = {{"ok", true}};
@@ -509,11 +529,11 @@ void FileBrowser::Upload(const std::string& peer, const std::vector<std::string>
       if (files.size() >= 4096) throw std::runtime_error("too_many_files");
       const auto status = fs::symlink_status(path);
       if (fs::is_symlink(status)) throw std::runtime_error("symbolic_link");
-      if (fs::is_directory(status)) files.push_back({0, "", Utf8(relative)});
+      if (fs::is_directory(status)) files.push_back({0, "", WireDirectory(relative)});
       else if (fs::is_regular_file(status)) {
         std::ifstream input(path, std::ios::binary);
         if (!input) throw std::runtime_error("file_unreadable");
-        files.push_back({file_transfer::Session::NextFileId(), Utf8(path), Utf8(relative.parent_path())});
+        files.push_back({file_transfer::Session::NextFileId(), Utf8(path), WireDirectory(relative.parent_path())});
       } else throw std::runtime_error("unsupported_file");
     };
     // Validate the entire selection before creating remote folders or sending.
@@ -557,8 +577,8 @@ void FileBrowser::UploadNext(const std::string& peer, const std::shared_ptr<Uplo
   const auto end = job->next;
   // Only one preparation batch per operation is in flight. Large folder
   // copies do not exhaust pending requests or reserve thousands of paths.
-  Request(peer, {{"op", "prepare"}, {"destination", job->destination}, {"items", items},
-                 {"transfer_id", job->transfer_id}},
+  Request(peer, {{"op", "prepare"}, {"directory_format", "generic"},
+                 {"destination", job->destination}, {"items", items}, {"transfer_id", job->transfer_id}},
       [this, peer, job, start, end](const Json& reply) {
         if (!reply.value("ok", false)) { Report(peer, reply, job->notify_peer, job->transfer_id); return; }
         for (auto index = start; index < end; ++index) {
