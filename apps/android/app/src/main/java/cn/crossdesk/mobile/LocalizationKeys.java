@@ -420,6 +420,16 @@ final class LocalizationKeys {
         IDS.put("仅 IP 直连", R.string.text_8dabb8666dac66d2);
         IDS.put("设备 ID 连接需要设置自建服务器", R.string.text_df561a8568eec2d5);
         IDS.put("请输入自建服务器地址", R.string.text_0da8bcaff3326822);
+        IDS.put("游戏模式", R.string.text_fda0e5d87bac4091);
+        IDS.put("退出游戏模式", R.string.text_75c4de70c1d973bd);
+        IDS.put("游戏按键", R.string.text_66dadd5c95cfa114);
+        IDS.put("布局方案", R.string.text_a1d97a75d8ac35a1);
+        IDS.put("复制布局", R.string.text_4891f08cd3ff1895);
+        IDS.put("添加按键", R.string.text_48952d45d053879f);
+        IDS.put("重命名", R.string.text_0d0cbac2eee54113);
+        IDS.put("名称无效或已存在", R.string.text_1eab42ae106362d7);
+        IDS.put("轻点选中，双指缩放，再点编辑", R.string.text_ad676972388dd903);
+        IDS.put("调整大小", R.string.text_ca7c055606bf477e);
     }
     private LocalizationKeys() {}
 }

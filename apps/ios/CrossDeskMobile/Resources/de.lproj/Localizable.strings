@@ -391,3 +391,13 @@
 "设备 ID 连接需要设置自建服务器" = "Für Verbindungen per Geräte-ID einen eigenen Server einrichten";
 "请输入自建服务器地址" = "Adresse des eigenen Servers eingeben";
 "暂无可用更新" = "Keine Aktualisierung verfügbar";
+"游戏模式" = "Spielmodus";
+"退出游戏模式" = "Spielmodus beenden";
+"游戏按键" = "Spielsteuerung";
+"布局方案" = "Layoutprofile";
+"复制布局" = "Layout duplizieren";
+"添加按键" = "Taste hinzufügen";
+"重命名" = "Umbenennen";
+"名称无效或已存在" = "Kurzen, eindeutigen Namen eingeben";
+"轻点选中，双指缩放，再点编辑" = "Antippen zum Auswählen, mit zwei Fingern skalieren, erneut antippen zum Bearbeiten";
+"调整大小" = "Größe ändern";

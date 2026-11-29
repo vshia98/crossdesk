@@ -414,4 +414,14 @@
     <string name="text_8dabb8666dac66d2" formatted="false">"Solo conexión IP directa"</string>
     <string name="text_df561a8568eec2d5" formatted="false">"Configura tu propio servidor para conectar por ID de dispositivo"</string>
     <string name="text_0da8bcaff3326822" formatted="false">"Introduce la dirección de tu propio servidor"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"Modo de juego"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"Salir del modo de juego"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"Controles de juego"</string>
+    <string name="text_a1d97a75d8ac35a1" formatted="false">"Perfiles de diseño"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Duplicar diseño"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Añadir botón"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Cambiar nombre"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Usa un nombre corto y único"</string>
+    <string name="text_ad676972388dd903" formatted="false">"Toca para seleccionar, pellizca para cambiar el tamaño y vuelve a tocar para editar"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"Cambiar tamaño"</string>
 </resources>

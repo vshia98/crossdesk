@@ -6,3 +6,4 @@ export const mobileDirectEndpoint: (target: string, domainOnly?: boolean) => str
 export const mobileAllowedHost: (host: string) => boolean;
 export const mobileReleaseListURL: string;
 export const mobileCheckRelease: (releases: string, installed: string, local: boolean, request: number) => void;
+export const mobileGameLayout: (request: string) => string;

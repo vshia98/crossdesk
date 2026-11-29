@@ -391,3 +391,13 @@
 "设备 ID 连接需要设置自建服务器" = "Set up a self-hosted server to connect by device ID";
 "请输入自建服务器地址" = "Enter your self-hosted server address";
 "暂无可用更新" = "No update available";
+"游戏模式" = "Game mode";
+"退出游戏模式" = "Exit game mode";
+"游戏按键" = "Game controls";
+"布局方案" = "Layout profiles";
+"复制布局" = "Duplicate layout";
+"添加按键" = "Add button";
+"重命名" = "Rename";
+"名称无效或已存在" = "Use a shorter, unique name";
+"轻点选中，双指缩放，再点编辑" = "Tap to select, pinch to resize, tap again to edit";
+"调整大小" = "Resize";

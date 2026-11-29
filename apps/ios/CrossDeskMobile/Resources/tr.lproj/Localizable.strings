@@ -391,3 +391,13 @@
 "设备 ID 连接需要设置自建服务器" = "Cihaz kimliğiyle bağlanmak için kendi sunucunuzu ayarlayın";
 "请输入自建服务器地址" = "Kendi sunucunuzun adresini girin";
 "暂无可用更新" = "Güncelleme yok";
+"游戏模式" = "Oyun modu";
+"退出游戏模式" = "Oyun modundan çık";
+"游戏按键" = "Oyun kontrolleri";
+"布局方案" = "Düzen profilleri";
+"复制布局" = "Düzeni çoğalt";
+"添加按键" = "Düğme ekle";
+"重命名" = "Yeniden adlandır";
+"名称无效或已存在" = "Kısa ve benzersiz bir ad girin";
+"轻点选中，双指缩放，再点编辑" = "Seçmek için dokunun, iki parmakla boyutlandırın, düzenlemek için tekrar dokunun";
+"调整大小" = "Boyutu değiştir";

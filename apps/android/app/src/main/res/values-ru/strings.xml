@@ -414,4 +414,14 @@
     <string name="text_8dabb8666dac66d2" formatted="false">"Только прямое IP-подключение"</string>
     <string name="text_df561a8568eec2d5" formatted="false">"Для подключения по ID устройства настройте собственный сервер"</string>
     <string name="text_0da8bcaff3326822" formatted="false">"Введите адрес собственного сервера"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"Игровой режим"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"Выйти из игрового режима"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"Игровые кнопки"</string>
+    <string name="text_a1d97a75d8ac35a1" formatted="false">"Профили раскладки"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Создать копию раскладки"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Добавить кнопку"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Переименовать"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Укажите короткое уникальное имя"</string>
+    <string name="text_ad676972388dd903" formatted="false">"Коснитесь для выбора, измените размер двумя пальцами, коснитесь ещё раз для редактирования"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"Изменить размер"</string>
 </resources>

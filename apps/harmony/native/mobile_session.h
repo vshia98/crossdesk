@@ -20,6 +20,7 @@ __attribute__((visibility("default"))) const char* MobileReleaseListURL();
 __attribute__((visibility("default"))) void MobileCheckRelease(
     std::string releases, std::string installed, bool local, uint32_t request);
 __attribute__((visibility("default"))) bool MobileAllowedHost(const std::string& host);
+__attribute__((visibility("default"))) std::string MobileGameLayout(const std::string& request);
 __attribute__((visibility("default"))) std::string MobileDirectEndpoint(
     const std::string& input, bool domain_only = false);
 __attribute__((visibility("default"))) void MobileShutdown();

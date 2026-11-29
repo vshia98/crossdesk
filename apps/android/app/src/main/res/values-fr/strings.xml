@@ -414,4 +414,14 @@
     <string name="text_8dabb8666dac66d2" formatted="false">"Connexion IP directe uniquement"</string>
     <string name="text_df561a8568eec2d5" formatted="false">"Configurez votre propre serveur pour vous connecter par identifiant d’appareil"</string>
     <string name="text_0da8bcaff3326822" formatted="false">"Saisissez l’adresse de votre propre serveur"</string>
+    <string name="text_fda0e5d87bac4091" formatted="false">"Mode jeu"</string>
+    <string name="text_75c4de70c1d973bd" formatted="false">"Quitter le mode jeu"</string>
+    <string name="text_66dadd5c95cfa114" formatted="false">"Commandes de jeu"</string>
+    <string name="text_a1d97a75d8ac35a1" formatted="false">"Profils de disposition"</string>
+    <string name="text_4891f08cd3ff1895" formatted="false">"Dupliquer la disposition"</string>
+    <string name="text_48952d45d053879f" formatted="false">"Ajouter un bouton"</string>
+    <string name="text_0d0cbac2eee54113" formatted="false">"Renommer"</string>
+    <string name="text_1eab42ae106362d7" formatted="false">"Saisissez un nom court et unique"</string>
+    <string name="text_ad676972388dd903" formatted="false">"Touchez pour sélectionner, pincez pour redimensionner, retouchez pour modifier"</string>
+    <string name="text_ca7c055606bf477e" formatted="false">"Redimensionner"</string>
 </resources>
